@@ -1,0 +1,4 @@
+step_BNat 3 77 | 5
+step_BNat 3 72623859790382856 | 18446744073709551615
+step_BNat 3 78
+step_BPos 77 3

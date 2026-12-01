@@ -1,6 +1,9 @@
 # Builds the quotient-lang kernel (permit-lang 18deea2: the intent-lang kernel at 67445ae) on the
 # tcc-wasm host with TinyCC. See README.md. src/front/lower.c, src/wasm.c and
-# src/ir.h are in the build (quotient-lang S1).
+# src/ir.h are in the build (quotient-lang S1). node/ is the node engine of
+# build/nodetool (S10 u2). node/sha256.c is the SHA-256 of the node;
+# build/shatool checks it (S10 u3).
+# node/quotientd.c is the batch node: build/quotientd (S10 u4).
 TCC ?= tcc
 CC ?= cc
 CFLAGS = -std=c99 -Wall -Werror -Isrc
@@ -11,11 +14,17 @@ SRC = src/main.c $(FRONT) $(TARGET)
 FRONT_TOOL = test/fronttool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
 PATH_TOOL = test/pathtool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
 NOTRAP_TOOL = test/notraptool.c
+NODE = node/engine.c node/wasmread.c
+NODE_TOOL = test/nodetool.c $(NODE)
+WASMREAD_TOOL = test/wasmreadtool.c $(NODE)
+SHA_TOOL = test/shatool.c node/sha256.c
+QUOTIENTD = node/quotientd.c $(NODE) node/sha256.c
+NODE_HEADERS = $(wildcard node/*.h)
 HEADERS = $(wildcard src/*.h src/front/*.h)
 
 .PHONY: build check check-clang clean
 
-build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool
+build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/quotientd
 
 build/domain.c: domain/domain.lang gen/embed.c
 	mkdir -p build
@@ -36,6 +45,21 @@ build/notraptool: $(NOTRAP_TOOL) $(HEADERS)
 	mkdir -p build
 	$(TCC) $(CFLAGS) -o build/notraptool $(NOTRAP_TOOL)
 
+build/nodetool: $(NODE_TOOL) $(HEADERS) $(NODE_HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -Inode -o build/nodetool $(NODE_TOOL)
+
+build/shatool: $(SHA_TOOL) $(NODE_HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -Inode -o build/shatool $(SHA_TOOL)
+build/quotientd: $(QUOTIENTD) $(NODE_HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -Inode -o build/quotientd $(QUOTIENTD)
+
+build/wasmreadtool: $(WASMREAD_TOOL) $(HEADERS) $(NODE_HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -Inode -o build/wasmreadtool $(WASMREAD_TOOL)
+
 build/reporttool: test/reporttool.c $(SRC) $(HEADERS) build/domain.c
 	$(TCC) $(CFLAGS) -o build/reporttool test/reporttool.c $(filter-out src/main.c,$(SRC)) build/domain.c
 
@@ -44,9 +68,14 @@ check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) $(FRONT_TOOL)
 	$(CC) $(CLANG_FLAGS) $(PATH_TOOL)
 	$(CC) $(CLANG_FLAGS) $(NOTRAP_TOOL)
+	$(CC) $(CLANG_FLAGS) -Inode $(NODE_TOOL)
+	$(CC) $(CLANG_FLAGS) -Inode $(SHA_TOOL)
+	$(CC) $(CLANG_FLAGS) -Inode $(QUOTIENTD)
+	$(CC) $(CLANG_FLAGS) -Inode $(WASMREAD_TOOL)
 	$(CC) $(CLANG_FLAGS) test/reporttool.c
 
-check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool check-clang
+check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/quotientd build/wasmreadtool check-clang
+	build/wasmreadtool
 	sh test/gate.sh
 	sh test/review.sh
 	build/fronttool

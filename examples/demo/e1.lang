@@ -1,0 +1,12 @@
+-- E1 (PLAN line 552): a UTxO pair with disjoint spends.
+-- The key Utxo(k) holds the value of the output k. The value 0 tells that no output is at k.
+-- Two Mint steps make the outputs 0 and 1. Spend 0 2 and Spend 1 3 use different keys.
+-- Thus the two orders of the spends give the same rows: they are one Trace value.
+-- e1.steps has Spend 0 2 first. e1-swap.steps has Spend 1 3 first.
+def Val : Type 0 := Nat
+keyspace Utxo : Size -> Key
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+family Spend := sp (src : Size) (dst : Size) footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+step Mint q := [get v := Utxo(q.mkey), set Utxo(q.mkey) := 5]
+step Spend s := [get v := Utxo(s.src), get d := Utxo(s.dst), let c := chk v, set Utxo(s.src) := 0, set Utxo(s.dst) := c]

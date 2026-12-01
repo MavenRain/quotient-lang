@@ -1,0 +1,12 @@
+-- E6 (PLAN line 557): a witness encoded again (L5).
+-- In a step line, the words after the token | are the witness. The txid uses the body fields only.
+-- e6.steps has Mint 0 5 three times: with no witness, with the witness 9, and with the witness 1 2 3.
+-- The three rows have the same txid. Mint 1 5 has a different body, thus a different txid.
+-- e6-pool1.steps and e6-pool2.steps hold Mint 0 5 with two witnesses: quotientd merge gives one row.
+def Val : Type 0 := Nat
+keyspace Utxo : Size -> Key
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+family Spend := sp (src : Size) (dst : Size) footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+step Mint q := [get v := Utxo(q.mkey), set Utxo(q.mkey) := 5]
+step Spend s := [get v := Utxo(s.src), get d := Utxo(s.dst), let c := chk v, set Utxo(s.src) := 0, set Utxo(s.dst) := c]

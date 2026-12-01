@@ -17,7 +17,18 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S9 DONE (2026-11-12): T1 part 1. `langc eval` has a step form.
+Status: S10 DONE (2026-11-30): T1 part 2. The C node `quotientd`
+(`node/`) has its own C99 Wasm engine and SHA-256, and it reads the
+section `quotient.footprint` of a module. Its verbs are `run`, `ind`,
+`merge` (the mempool) and `query` (the query answers). Bytes that the
+node cannot decode and a bad witness are the values
+`rejected malformed` and `rejected badWitness` (N6). The gate runs
+the demo E1 to E6 (`examples/demo`). BLS12-381 and `rejected badSig`
+are S10b. The engine tracks guest stores, so every u64 value can be
+written to state, including the memory initialization word. The reader
+rejects integer encodings whose terminal bits exceed their declared
+width. The gate covers both cases.
+S9 DONE (2026-11-12): T1 part 1. `langc eval` has a step form.
 Each step body family lowers to one Wasm export `step_<Family>` with a
 static buffer at address 0 of memory 0; a module with a step exports
 `memory`. A module of a program with footprint families has the custom
@@ -43,9 +54,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S10 (T1
-part 2: `quotientd`: the Wasm engine, SHA-256, BLS12-381, the mempool,
-the query answers, N6; the demo E1 to E6).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S10b (T1
+part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`)).
 
 ## 1. Rulings
 
@@ -84,7 +94,7 @@ the result type. An abort is a value, never a trap. The step type is
 | N3 | A step aborts only from the values that it read (the frame law, section 5). An aborted step leaves the state as it was: `step b s = nothing` and the run keeps `s`. | S5 |
 | N4 | Recursion is structural only: the eliminators of the base types. There is no general fixpoint. | kernel, `REFUSE_PARTIAL` |
 | N5 | The Wasm writer emits no `unreachable` and no trap form, and uses static memory only. `test/notraptool.c` checks each built module (relay-lang 5c386bb, permit-lang S3). | S1, S9 DONE |
-| N6 | The C node never gives an error to a program. Bytes that it cannot decode, a bad witness and a bad signature are values: `rejected malformed`, `rejected badWitness`, `rejected badSig`. | S10 |
+| N6 | The C node never gives an error to a program. Bytes that it cannot decode, a bad witness and a bad signature are values: `rejected malformed`, `rejected badWitness`, `rejected badSig`. | S10 DONE (malformed, badWitness), S10b (badSig) |
 | N7 | No equality test on `Eff` or on `Blockchain`. Equality of two effects over an infinite `State` is not decidable (X6). The checker refuses the test. S6 DONE: a two-argument test on `Eff` or on `Blockchain` gives `REFUSE_EQ_UNDECIDABLE`, also through an alias (Q-S6-6 (a)); eq-eff.lang, eq-eff-alias.lang, eq-chain.lang. | S6 |
 
 Refusals at run time are values. Refusals at check time are `REFUSE_*`
@@ -420,8 +430,8 @@ signature of REFUSE_SIG with the section 4 names (Q-S1-3 (a)). S2 adds
 - T1 (now): Wasm STF and C node. `langc` compiles each body type to a Wasm
   step function, with its footprint and the `Ind` matrix. A C node
   (`quotientd`, C99 that TinyCC builds) applies traces, merges the mempool
-  by union, and answers queries. It binds SHA-256 and BLS12-381 (crypto
-  ruling). S9 and S10.
+  by union, and answers queries. It binds SHA-256 in S10 and BLS12-381 in
+  S10b (crypto ruling). S9, S10 and S10b.
 - T2 (later, Q-R8 (a)): ZK circuit IR. Emit `Valid r r'` as a circuit, and
   `compose` as recursive aggregation. Port the zkml-lang Circuit IR
   (section 11). S17.
@@ -588,7 +598,8 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S7 | `Ledger`, `apply`, `query`, `[[ ]]N`, `<=`, `Compatible`, Foata normal form; L6. | DONE: serial gate EXIT 0 (74 examples, 30 parse refusals, 249 check refusals, 10 kit-only refusals, 184 evals, 4 notrap modules, 7 notrap bad rows, 10 spine evals, 76 valid Wasm modules, 2375 differential cases with 0 mismatches, 27 ind rows, 0 failures; review, domain and path regressions passed). The soundness proof of the Foata decider is OPEN (Q-S7-4 (a)). Mutants: 5 of 5 KILLED. |
 | S8 | `FinMap`, `canon`, `root`, inclusion proof, `UTxO`, `Valid`, `compose`; O1, O3; L7. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 204 evals, 4 notrap modules, 7 notrap bad rows, 10 spine evals, 83 valid Wasm modules, 3516 differential cases with 0 mismatches, 27 ind rows, 0 failures). The soundness proof of the Foata decider stays OPEN (Q-S7-4 (a)). Mutants: 26 of 26 KILLED. |
 | S9 | T1 part 1: the Wasm step modules with their footprints; the notrap rows. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 6 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5307 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 0 failures). Mutants: 45 of 45 KILLED. |
-| S10 | T1 part 2: `quotientd`: the Wasm engine, SHA-256, BLS12-381, the mempool, the query answers, N6; the demo E1 to E6. | |
+| S10 | T1 part 2: `quotientd`: the Wasm engine, SHA-256, the mempool, the query answers, N6 (`rejected malformed`, `rejected badWitness`); the demo E1 to E6. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 7 SHA-256 vectors, 18 quotientd rows, 8 quotientd query rows, 18 demo rows, 0 failures). Mutants: 50 of 50 KILLED (42 in the close run, 8 in a second run after a runner fix). |
+| S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | |
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | |
 | S12 | A1: canonical forms and `langc fmt`. | |
 | S13 | A2: `langc check --json`. | |
@@ -666,12 +677,12 @@ restore check and a serial gate): 8 KILLED.
   (sec 3), `QC` (sec 4), the frame law (sec 7), the consensus colimit
   (sec 10), shards (sec 11), `FinMap` and `root` (sec 12). The checker of
   section 5 is the mechanization of the frame law for each program.
-- K3 BLS12-381 and SHA-256 in C99 that TinyCC builds (S10). A BLS12-381
-  tree in C is large. S10 surveys the sources (charter-lang has concrete
-  crypto) and records the choice.
-- K4 The Wasm engine of `quotientd` (S10): an own C99 interpreter for the
-  MVP subset that `langc` emits (permit-lang Q-S0-1 precedent), or the
-  merge-lang Wasm engine (merge-lang S7). S10 surveys.
+- K3 SHA-256 (S10) and BLS12-381 (S10b) in C99 that TinyCC builds. A
+  BLS12-381 tree in C is large. S10b surveys the sources (charter-lang has
+  concrete crypto) and records the choice.
+- K4 The Wasm engine of `quotientd` (S10): an own C99 interpreter in
+  `node/` for the MVP subset that `langc` emits (permit-lang Q-S0-1
+  precedent, Q-S10-5 (a)).
 - K5 SPEC.md is the kit text. It changes at each slice and is final at S19.
 - K6 DONE (S2). The REFUSE_SIG table is the section 4 names (Q-S1-3
   (a)). The orbit-lang sample splice is gone from `src/front/front.c`
@@ -1034,3 +1045,212 @@ recommendation (a).
   section 8.2 text stays.
 - Q-S9-50: the close chain. RULED (a) by the USER, 2026-11-12 (S9): one
   close gate, then the close mutant run only on EXIT 0 and no FAIL row.
+- Q-S10-1: the slice split. RULED (b) by the USER, 2026-11-12 (S10): two
+  slices. S10 has the Wasm engine, SHA-256, the state, the mempool, the
+  query answers, the N6 refusals `rejected malformed` and `rejected
+  badWitness`, and the demo E1 to E6. S10b has BLS12-381 and `rejected
+  badSig`. S11 to S17 keep their numbers.
+- Q-S10-2: the node form. RULED (a) by the USER, 2026-11-12 (S10): a
+  batch CLI, `quotientd`, with the verbs `run`, `merge` and `query`: one
+  row for each step, and the gate compares the rows with `langc eval`.
+  No daemon.
+- Q-S10-3: the node place. RULED (a) by the USER, 2026-11-12 (S10): the
+  directory `node/`. The Makefile target `build` gives `build/quotientd`
+  (tcc -Wall -Werror). The node tests are C tools and text rows.
+- Q-S10-4: the demo form. RULED (a) by the USER, 2026-11-12 (S10): one
+  file `examples/demo/eN.lang` for each E row, with gate rows. E5 is a
+  `langc` check refusal row. Q-S10-41 gives the verb of each E row.
+- Q-S10-5: the engine. RULED (a) by the USER, 2026-11-12 (S10): a copy
+  of the permit-lang files `host/engine.[ch]` and `host/wasmread.[ch]`
+  in `node/`, without the host import table and the data segments
+  (quotient emits neither).
+- Q-S10-6: SHA-256. RULED (a) by the USER, 2026-11-12 (S10): a copy of
+  the permit-lang files `host/sha256.[ch]` in `node/`, with the FIPS
+  180-4 vectors and mutant rows.
+- Q-S10-7: the engine oracle. RULED (a) by the USER, 2026-11-12 (S10):
+  node only. The engine rows must be byte-equal to the
+  `test/run-wasm.mjs` rows for each step export of the gate.
+- Q-S10-8: the C case runner. RULED (a) by the USER, 2026-11-12 (S10):
+  `test/nodetool.c` gives `build/nodetool` (the permit-lang
+  `test/enginetool.c` form).
+- Q-S10-9: the input of the runner. RULED (a) by the USER, 2026-11-12
+  (S10): `build/nodetool FILE -` reads the `cases.txt` lines of
+  `test/run-wasm.mjs` on stdin and prints the `run-wasm.mjs` rows.
+- Q-S10-10: the engine gate row. RULED (a) by the USER, 2026-11-12
+  (S10): it is in the grid loop of `test/gate.sh`: nodetool writes a
+  second file from the same `cases.txt`, a cmp miss is one FAIL row, and
+  one count line gives the C engine rows.
+- Q-S10-11: the truncated module row. RULED (a) by the USER, 2026-11-12
+  (S10): one truncated step module gives exactly `rejected malformed`
+  from nodetool.
+- Q-S10-12: the LEB row. RULED (a) by the USER, 2026-11-12 (S10): one
+  more gate row: a section size LEB written as 6 bytes gives exactly
+  `rejected malformed` (a u32 LEB has 5 bytes at most).
+- Q-S10-13: the memory bound rows. RULED (a) by the USER, 2026-11-12
+  (S10): 2 more gate rows: a step line `@8192` gives exit 0 (the last
+  word, at address 65528) and a step line `@8193` gives exit 1 (a word
+  at address 65536).
+- Q-S10-14: the u3 scope. RULED (a) by the USER, 2026-11-14 (S10): u3 is
+  SHA-256 only. The txid and the E6 check move to u4, and
+  `node/quotientd.c` starts in u4 (this changes the Q-S10-8 text).
+- Q-S10-15: the FIPS 180-4 vector runner. RULED (a) by the USER,
+  2026-11-14 (S10): `test/shatool.c`, a copy of the permit-lang file,
+  gives `build/shatool`. One gate row prints `sha256 vectors: 7
+  checked`.
+- Q-S10-16: the start state. RULED (a) by the USER, 2026-11-14 (S10):
+  the start state of `quotientd run` is empty. A read of a key that no
+  step wrote gives the word 0. Only steps set keys.
+- Q-S10-17: the run row. RULED (a) by the USER, 2026-11-14 (S10): one
+  row for each step: the 64-hex txid, then `applied F W1..Wk`,
+  `nothing`, `rejected malformed` (txid `-`) or `rejected badWitness`.
+  The gate cuts the txid column for the compare with `langc eval`.
+- Q-S10-18: the txid. RULED (a) by the USER, 2026-11-14 (S10): SHA-256
+  of the family name bytes, one 0 byte, then each body field as an
+  8-byte little-endian word in the export parameter order. The witness
+  words are not an input (L5).
+- Q-S10-19: the witness words. RULED (a) by the USER, 2026-11-14 (S10):
+  they follow a `|` on a TRACE line. If langc emits a witness check
+  export, the node calls it with the body and witness words, and the
+  result 0 gives `rejected badWitness`.
+- Q-S10-20: the pair verdict. RULED (a) by the USER, 2026-11-20 (S10): a
+  new verb, `quotientd ind MODULE.wasm TRACE`, with no state and no
+  call: one row for each pair of adjacent TRACE lines, `TXID1 TXID2 ind`
+  or `TXID1 TXID2 dep`. A pair with a bad line gives `- rejected
+  malformed`.
+- Q-S10-21: footprint section version 2. RULED (a) by the USER,
+  2026-11-14 (S10): each family record of `quotient.footprint` holds the
+  field count and the field names in the export parameter order. The
+  node gets the parameter position of a field by its name.
+- Q-S10-22: the kind 2 operand. RULED (a) by the USER, 2026-11-14 (S10):
+  in version 2 it holds the def name, then the uleb numeral of the def.
+  langc refuses a footprint def that is not a closed Nat numeral.
+- Q-S10-23: the count of footprint sections in the node. RULED (a) by
+  the USER, 2026-11-14 (S10): 2 or more `quotient.footprint` sections
+  give `- rejected malformed`, as in langc and notraptool (Q-S9-32).
+- Q-S10-24: the Size bound. RULED (a) by the USER, 2026-11-20 (S10): a
+  field word above 65535 gives `- rejected malformed`, as `langc eval`
+  refuses it. Held until Q-S10-25: the footprint section had no field
+  types.
+- Q-S10-25: the source of the Size bound. RULED (a) by the USER,
+  2026-11-20 (S10): the node gets the Size bound from the field types.
+  Footprint section version 3 holds a type byte for each field.
+- Q-S10-26: the type byte of the other field types. RULED (a) by the
+  USER, 2026-11-20 (S10): a field with a type that is not Nat, Size,
+  Flag or Amount gets the type byte 4.
+- Q-S10-27: a `-` token. RULED (a) by the USER, 2026-11-22 (S10): a
+  token with `-` is not a word of a TRACE line: the node gives `-
+  rejected malformed` (`run` and `ind`).
+- Q-S10-28: the 2 stale langc mutant rows. RULED (a) by the USER,
+  2026-11-23 (S10): the u4 rows m1 and m4 had the version 2 text. Each
+  row gets a port to the version 3 text.
+- Q-S10-29: the 3 langc mutant survivors. RULED (a) by the USER,
+  2026-11-24 (S10): the 3 survivors of the u4 langc mutant run get gate
+  rows.
+- Q-S10-30: the verb merge. RULED (a) by the USER, 2026-11-25 (S10):
+  `quotientd merge MODULE.wasm POOL1 POOL2`: each POOL is a TRACE file.
+  The node prints one row `TXID LINE` for each distinct txid, in the
+  order of the txid. For a repeated txid the node keeps the line that is
+  least in byte order.
+- Q-S10-31: the verb query. RULED (a) by the USER, 2026-11-25 (S10):
+  `quotientd query MODULE.wasm TRACE KEY`: the node applies the trace
+  and prints one row, the word at KEY or `nothing`. An absent key reads
+  0 (Q-S10-16).
+- Q-S10-32: the merge check. RULED (a) by the USER, 2026-11-25 (S10):
+  `langc eval` of a Pfin union prints a term with no sort and no dedup,
+  so it gives no rows. The check is a hand rows file,
+  `test/node/NAME-merge.txt`.
+- Q-S10-33: a bad POOL line. RULED (a) by the USER, 2026-11-25 (S10):
+  merge exits 1 with no rows and one stderr line. A pool with a bad line
+  is not a set, and stdout is the same for the 2 orders of the pools.
+- Q-S10-34: the KEY of the verb query. RULED (a) by the USER, 2026-11-25
+  (S10): the KEY is the SPACE word and n argument words: `quotientd
+  query MODULE.wasm TRACE SPACE A1 .. An`. The node parses each key word
+  as it parses a step field word.
+- Q-S10-35: the check of the verb query. RULED (a) by the USER,
+  2026-11-25 (S10): a hand rows file, `test/node/NAME-query.txt` (the
+  Q-S10-32 form). No `langc eval` check and no src edit.
+- Q-S10-36: the merge gate rows. RULED (a) by the USER, 2026-11-25
+  (S10): they are for NAME bound: 2 pool files in `test/node`, the rows
+  `test/node/bound-merge.txt` and an empty `bound-merge.err`. The gate
+  runs the 2 orders of the pools.
+- Q-S10-37: the KEY of a query gate row. RULED (a) by the USER,
+  2026-11-25 (S10): each line of `test/node/NAME-query.txt` is `TRACE
+  SPACE A1 .. An ANSWER`. The gate runs the verb query with all the
+  words but the last.
+- Q-S10-38: a bad KEY word. RULED (a) by the USER, 2026-11-25 (S10): it
+  stays a data error (the Q-S10-33 form): one stderr line and no row.
+  The gate has an inline bad KEY check.
+- Q-S10-39: the flag 0 query case. RULED (a) by the USER, 2026-11-25
+  (S10): one row in `test/node/trace-query.txt` with the ANSWER
+  `nothing` (bound.lang has no flag 0 step).
+- Q-S10-40: the merge order key. RULED (a) by the USER, 2026-11-25
+  (S10): a gate row with a byte-order tie: `test/node/bound-pool4.steps`
+  holds one line that has the txid of a pool 1 line and is less in byte
+  order.
+- Q-S10-41: the E row verbs. RULED (a) by the USER, 2026-11-26 (S10):
+  each E row uses the verb that fits it. For example, E1 is a langc
+  check and a `quotientd run` of the 2 orders (the same state bytes),
+  and E2 is a `quotientd run` (the second step gives `nothing`).
+- Q-S10-42: the badWitness row. RULED (a) by the USER, 2026-11-26 (S10):
+  u7 adds a node row: a step with a bad witness gives `rejected
+  badWitness`, with a gate row and a mutant row. `rejected badSig` stays
+  in S10b.
+- Q-S10-43: the badWitness check. RULED (a) by the USER, 2026-11-26
+  (S10): the node had no witness check and langc emitted no witnessOk
+  export. u7 adds a langc build edit: a program that defines witnessOk
+  exports it.
+- Q-S10-44: E4. RULED (a) by the USER, 2026-11-26 (S10): E4 is
+  `examples/demo/e4.lang` as staged: `examples/valid.lang` in the Utxo
+  names. E4 shows compose.
+- Q-S10-45: the witnessOk export form. RULED (a) by the USER, 2026-11-26
+  (S10): when the program defines witnessOk, langc emits one export
+  `witnessOk_<Family>` for each step family. The parameters are the
+  fields of the family constructor, then the Witness words. The result
+  is one 0/1 word.
+- Q-S10-46: the witness word count. RULED (a) by the USER, 2026-11-26
+  (S10): on a module that exports witnessOk, a TRACE line with a witness
+  word count that is not the Witness arity gives `- rejected malformed`
+  (the rule of a field count miss).
+- Q-S10-47: a module with no witnessOk export. RULED (a) by the USER,
+  2026-11-26 (S10): no witness call: the node does not check the words
+  after `|`.
+- Q-S10-48: the witnessOk cases of the gate differential. RULED (a) by
+  the USER, 2026-11-29 (S10): the u7 gate differential runs the grid.awk
+  cases of the `witnessOk_<Family>` exports. `langc --kit eval` had no
+  witnessOk form: it gets a `witnessOk_<Family>` form.
+- Q-S10-49: the big words of the witnessOk grid cases. RULED (a) by the
+  USER, 2026-11-29 (S10): the u7 gate differential had 848 mismatches on
+  step-auth.lang: grid.awk gave the `witnessOk_<Family>` slots the big
+  words (4294967295 and up), and `langc --kit eval` refuses such a word
+  for a Size. The fix is an edit of `test/grid.awk`.
+- Q-S10-50: the N6 mark at the S10 close. RULED (a) by the USER,
+  2026-11-29 (S10): the split mark `S10 DONE (malformed, badWitness),
+  S10b (badSig)`.
+- Q-S10-51: the `ind` row of a bad witness line. RULED (b) by the USER,
+  2026-11-29 (S10): a fix in u8: `quotientd ind` prints `- rejected
+  badWitness` for that line, with a gate row and a mutant row before the
+  close gate. Q-S10-56 corrects the premise.
+- Q-S10-52: the E4 gate row. RULED (a) by the USER, 2026-11-29 (S10): E4
+  stays with the `langc --kit check` gate row only: `e4.lang` has no
+  step, thus no TRACE can run.
+- Q-S10-53: the `-N` word of nodetool. RULED (a) by the USER, 2026-11-29
+  (S10): no edit: `test/nodetool.c` reads `-N` as a word mod 2^64, equal
+  to `test/run-wasm.mjs` (the tool reads case lines, not TRACE lines).
+  quotientd refuses a `-` token (Q-S10-27).
+- Q-S10-54: the SPEC.md text for S10. RULED (a) by the USER, 2026-11-29
+  (S10): no SPEC.md edit at the S10 close.
+- Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
+  S10 close edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md
+  and README.md are behind, for a later docs slice.
+- Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
+  (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
+  call, thus a bad witness line was a good line for ind. ind calls only
+  the witness export of each good line (no state, no step call). `run`
+  and `ind` share the one witness test. An engine refusal of the witness
+  call gives `- rejected malformed` and a stderr line, as in `run`.
+- Q-S10-57: an ind pair with 2 bad lines. RULED (a) by the USER,
+  2026-11-29 (S10): a pair with one malformed line and one bad witness
+  line gives `- rejected malformed`.
+- Q-S10-58: the stderr of ind for a bad witness line. RULED (a) by the
+  USER, 2026-11-29 (S10): ind writes no stderr line for a bad witness
+  line, as `run`.

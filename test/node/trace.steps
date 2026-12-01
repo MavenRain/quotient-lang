@@ -1,0 +1,251 @@
+step_Pay 0 1
+step_Pay 1 1
+step_Pay 2 0
+step_MintA 0
+step_Pay 0 0
+step_Pay 0 1
+step_Pay 1 0
+step_MintB 5
+step_MintC 65535
+step_MintA 6
+step_Pay 9 6
+step_MintA 7
+step_Pay 0 6
+step_Pay 6 2
+step_MintB 9
+step_Pay 4 7
+step_Pay 8 65535
+step_Pay 5 6
+step_Pay 8 4
+step_MintB 5
+step_MintB 2
+step_Pay 9 6
+step_MintC 7
+step_MintC 8
+step_MintB 4
+step_Pay 23 0
+step_MintC 9
+step_Pay 4 0
+step_MintC 7
+step_Pay 25 65535
+step_Pay 9 5
+step_Pay 8 8
+step_MintB 3
+step_Pay 3 65535
+step_Pay 5 2
+step_MintC 7
+step_Pay 5 9
+step_Pay 9 0
+step_Pay 20 65535
+step_MintA 4
+step_Pay 29 4
+step_MintC 4
+step_MintA 2
+step_Pay 20 6
+step_Pay 7 7
+step_Pay 7 2
+step_Pay 4 1
+step_Pay 4 65535
+step_MintC 7
+step_Pay 21 4
+step_MintB 65535
+step_Pay 0 9
+step_MintA 0
+step_Pay 8 2
+step_MintB 6
+step_Pay 0 5
+step_MintA 1
+step_MintB 5
+step_MintC 7
+step_Pay 1 0
+step_Pay 7 0
+step_Pay 9 1
+step_MintB 0
+step_Pay 0 4
+step_Pay 6 2
+step_MintA 4
+step_MintC 6
+step_Pay 9 3
+step_Pay 1
+step_Nope 1 2
+step_MintA
+step_Pay 1 2 3
+step_MintA 2
+step_Pay 3 7
+step_Pay 25 0
+step_Pay 9 65535
+step_Pay 8 9
+step_Pay 0 0
+step_Pay 65535 3
+step_Pay 7 8
+step_Pay 9 3
+step_MintA 1
+step_MintC 8
+step_Pay 3 6
+step_MintA 0
+step_MintB 0
+step_Pay 5 7
+step_Pay 1 1
+step_MintC 65535
+step_MintB 6
+step_MintA 8
+step_Pay 25 65535
+step_Pay 22 3
+step_Pay 27 0
+step_Pay 5 1
+step_MintB 8
+step_Pay 9 8
+step_MintA 9
+step_Pay 9 2
+step_MintB 4
+step_Pay 7 2
+step_Pay 8 65535
+step_Pay 27 8
+step_Pay 0 5
+step_MintC 65535
+step_Pay 8 2
+step_MintB 9
+step_MintB 8
+step_MintB 1
+step_MintB 7
+step_MintC 4
+step_Pay 25 4
+step_Pay 6 65535
+step_MintC 7
+step_MintC 5
+step_Pay 24 8
+step_MintC 3
+step_Pay 2 6
+step_Pay 1 4
+step_MintB 2
+step_MintC 0
+step_MintA 9
+step_Pay 29 8
+step_Pay 26 0
+step_MintA 6
+step_Pay 3 8
+step_Pay 9 9
+step_MintC 3
+step_MintC 1
+step_Pay 6 1
+step_Pay 25 6
+step_Pay 5 8
+step_MintC 4
+step_MintB 0
+step_Pay 26 3
+step_Pay 6 4
+step_Pay 2 5
+step_Pay 6 6
+step_Pay 28 1
+step_Pay 25 1
+step_Pay 2 3
+step_Pay 65535 9
+step_Pay 0 1
+step_Pay 26 2
+step_Pay 9 2
+step_Pay 8 0
+step_Pay 4 8
+step_Pay 7 6
+step_MintC 8
+step_Pay 23 2
+step_MintB 65535
+step_Pay 0 65535
+step_MintC 4
+step_MintC 5
+step_Pay 6 65535
+step_MintB 2
+step_Pay 5 65535
+step_Pay 7 1
+step_Pay 65535 3
+step_MintC 5
+step_Pay 5 9
+step_MintB 65535
+step_Pay 8 1
+step_MintA 6
+step_Pay 29 5
+step_MintC 0
+step_MintA 6
+step_Pay 65535 65535
+step_Pay 3 3
+step_MintB 0
+step_Pay 26 9
+step_MintC 2
+step_Pay 8 9
+step_Pay 2 5
+step_Pay 0 65535
+step_Pay 21 5
+step_Pay 1 3
+step_Pay 5 1
+step_Pay 65535 1
+step_Pay 9 9
+step_MintC 7
+step_MintC 65535
+step_Pay 2 7
+step_MintB 7
+step_Pay 65535 8
+step_MintC 2
+step_Pay 8 8
+step_MintA 65535
+step_Pay 0 2
+step_Pay 5 0
+step_Pay 0 8
+step_Pay 65535 1
+step_MintB 1
+step_Pay 8 5
+step_Pay 21 3
+step_Pay 8 2
+step_Pay 5 0
+step_MintC 65535
+step_Pay 2 8
+step_MintC 2
+step_Pay 9 65535
+step_Pay 8 6
+step_MintA 6
+step_Pay 28 9
+step_Pay 29 65535
+step_Pay 4 1
+step_Pay 1 3
+step_Pay 28 3
+step_MintC 5
+step_MintB 1
+step_MintB 5
+step_Pay 2 4
+step_Pay 7 7
+step_Pay 4 2
+step_Pay 24 2
+step_MintA 9
+step_Pay 0 8
+step_MintC 6
+step_MintC 8
+step_MintB 7
+step_Pay 1 8
+step_MintB 1
+step_Pay 5 5
+step_Pay 23 8
+step_MintC 9
+step_Pay 27 9
+step_MintC 1
+step_Pay 4 7
+step_Pay 1 3
+step_MintB 65535
+step_Pay 4 8
+step_Pay 0 100
+step_Pay 1 101
+step_Pay 2 102
+step_Pay 3 103
+step_Pay 4 104
+step_Pay 5 105
+step_Pay 6 106
+step_Pay 7 107
+step_Pay 8 108
+step_Pay 9 109
+step_Pay 65535 110
+step_MintD 5 4
+step_Pay 4 5
+step_Pay 5 4
+step_MintD 6 6
+step_Pay 6 6
+step_Pay 6 6
+step_MintD 65535 0
+step_Pay 0 65535
+step_Pay 65535 0

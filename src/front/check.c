@@ -6389,6 +6389,101 @@ static int eval_step(Machine *m, const StepInfo *s, const char *name, char *cons
   return 0;
 }
 
+/* The step record of the witness entry NAME (`witnessOk_` and the family),
+   or NULL. The program must define witnessOk (Q-S10-45 (a)). */
+static const StepInfo *witness_named(const Machine *m, const char *name) {
+  uint32_t i;
+  int has_ok = 0;
+  if (strncmp(name, "witnessOk_", 10u) != 0)
+    return NULL;
+  for (i = 0; i < m->def_count; i++)
+    if (m->defs[i].origin == ORIGIN_PROGRAM && m->defs[i].name != NULL && strcmp(m->defs[i].name, "witnessOk") == 0)
+      has_ok = 1;
+  for (i = 0; has_ok && i < m->step_count; i++)
+    if (strcmp(m->steps[i].family, name + 10) == 0)
+      return &m->steps[i];
+  return NULL;
+}
+
+/* The witness form of eval (Q-S10-48 (a)): `witnessOk_<Family> FIELDS
+   WITNESS`, with the meaning of the witnessOk export (lower_witness). The
+   output is one line: 1 when witnessOk (body<Family> (<Family> FIELDS))
+   WITNESS gives the constructor of btrue, else 0. The number of arguments
+   must be fields + 1 (EVAL_ARGS). */
+static int eval_witness(Machine *m, const StepInfo *s, const char *name, char *const *args, int arg_count, FILE *out) {
+  const FamilyInfo *fam = NULL;
+  const FamilyInfo *bfam = NULL;
+  const CtorInfo *c;
+  const CtorInfo *bc;
+  const Value **fields;
+  const Value *wit = NULL;
+  const Value *yes = NULL;
+  const Value *ok = NULL;
+  const Value *t;
+  const Value *v;
+  const Value *w;
+  const Env *env = NULL;
+  uint32_t bctor = 0;
+  int has_bctor = 0;
+  uint32_t i;
+  m->def = name;
+  m->fuel = EVAL_FUEL_STEPS;
+  for (i = 0; i < m->family_count; i++) {
+    if (m->families[i].name != NULL && strcmp(m->families[i].name, s->family) == 0)
+      fam = &m->families[i];
+    if (m->families[i].name != NULL && strcmp(m->families[i].name, "Body") == 0)
+      bfam = &m->families[i];
+  }
+  for (i = 0; i < m->def_count; i++) {
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, "Witness") == 0)
+      wit = def_value(m, i);
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, "btrue") == 0)
+      yes = def_value(m, i);
+    if (m->defs[i].origin == ORIGIN_PROGRAM && m->defs[i].name != NULL && strcmp(m->defs[i].name, "witnessOk") == 0)
+      ok = def_value(m, i);
+  }
+  for (i = 0; bfam != NULL && i < bfam->ctor_count; i++) {
+    bc = &m->ctors[bfam->first_ctor + i];
+    if (bc->name != NULL && strncmp(bc->name, "body", 4u) == 0 && strcmp(bc->name + 4, s->family) == 0) {
+      bctor = bfam->first_ctor + i;
+      has_bctor = 1;
+    }
+  }
+  if (fam == NULL || fam->param_count != 0 || fam->ctor_count != 1 || m->ctors[fam->first_ctor].interval_count != 0)
+    return step_status(m, name, "the witness form needs a family with no parameters and one constructor");
+  if (wit == NULL || (!step_scalar_type(wit) && !step_size_type(m, wit)))
+    return step_status(m, name, "the witness form needs a type Witness that is Nat, Amount, Flag or Size");
+  if (yes == NULL || (!val_is(yes, OP_INL) && !val_is(yes, OP_INR)) || ok == NULL || !has_bctor)
+    return step_status(m, name, "the witness form needs a btrue that is an inl or an inr value and a constructor body<Family> of Body");
+  c = &m->ctors[fam->first_ctor];
+  if ((uint32_t)arg_count != c->field_count + 1u) {
+    diag_fail(m->diag, "EVAL_ARGS", name, "the witness check takes %u arguments (%u fields, then the witness), found %d", c->field_count + 1u, c->field_count, arg_count);
+    return 2;
+  }
+  fields = arena_alloc(m->arena, ((size_t)c->field_count + 1u) * sizeof *fields);
+  if (fields == NULL)
+    return diag_fail(m->diag, "OOM", name, "out of memory") + 1;
+  for (i = 0; i < c->field_count; i++) {
+    t = eval_core(m, env, c->fields[i].type);
+    if (t == NULL || (!step_scalar_type(t) && !step_size_type(m, t)))
+      return step_status(m, name, "a field of the family is not Nat, Amount, Flag or Size");
+    fields[i] = step_arg(m, args[i], t);
+    if (!step_push(m, name, &env, fields[i]))
+      return step_status(m, name, "the witness check did not compute a number");
+  }
+  w = step_arg(m, args[c->field_count], wit);
+  if (w == NULL)
+    return step_status(m, name, "the witness check did not compute a number");
+  t = val_ctor(m, fam->first_ctor, fields, c->field_count);
+  t = t == NULL ? NULL : val_ctor(m, bctor, &t, 1);
+  v = t == NULL ? NULL : apply_value(m, ok, t);
+  v = v == NULL ? NULL : apply_value(m, v, w);
+  if (v == NULL || (!val_is(v, OP_INL) && !val_is(v, OP_INR)))
+    return step_status(m, name, "the witness check did not compute an inl or an inr value");
+  fprintf(out, "%d\n", (val_is(v, OP_INL) != 0) == (val_is(yes, OP_INL) != 0) ? 1 : 0);
+  return 0;
+}
+
 int eval_command(Machine *m, const char *name, char *const *args, int arg_count, FILE *out, FILE *err) {
   uint32_t d = find_def(m, name);
   Entry entry;
@@ -6398,6 +6493,8 @@ int eval_command(Machine *m, const char *name, char *const *args, int arg_count,
   m->def = name;
   if (d == NO_DEF && step_named(m, name) != NULL)
     return eval_step(m, step_named(m, name), name, args, arg_count, out);
+  if (d == NO_DEF && witness_named(m, name) != NULL)
+    return eval_witness(m, witness_named(m, name), name, args, arg_count, out);
   if (d == NO_DEF) {
     diag_fail(m->diag, "EVAL_ENTRY", name, "no definition has this name");
     return 1;

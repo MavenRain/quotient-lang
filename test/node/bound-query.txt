@@ -1,0 +1,6 @@
+bound.steps Bal 3 3
+bound.steps Bal 4 9
+bound.steps Bal 5 0
+bound.steps Bal 0
+bound.steps Nope 3 0
+bound-pool3.steps Bal 3 nothing

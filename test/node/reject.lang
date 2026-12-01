@@ -1,0 +1,10 @@
+-- The reject rows of S10 u4e (S10 s53): the node rejects a step with a bad field word.
+-- A good step at the edge comes before each reject step: 65535, Flag 1, 18446744073709551615.
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+family BSize := bs (skey : Size) footprint b reads [Bal(b.skey)] writes [Bal(b.skey)]
+family BFlag := bf (fkey : Size) (fbit : Flag) footprint b reads [Bal(b.fkey)] writes [Bal(b.fkey)]
+family BNat := bn (nkey : Size) (nword : Nat) footprint b reads [Bal(b.nkey)] writes [Bal(b.nkey)]
+step BSize q := [get v := Bal(q.skey), set Bal(q.skey) := 3]
+step BFlag q := [get v := Bal(q.fkey), set Bal(q.fkey) := 5]
+step BNat q := [get v := Bal(q.nkey), set Bal(q.nkey) := 9]

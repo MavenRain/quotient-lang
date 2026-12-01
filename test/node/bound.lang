@@ -1,0 +1,14 @@
+-- The bound rows of S10 u4c3 part d 2 (S10 s39): one footprint field of each word type.
+-- BPos has a Nat field before a Size field: the bound goes by the type of each field, not by its position.
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+family BSize := bs (skey : Size) footprint b reads [Bal(b.skey)] writes [Bal(b.skey)]
+family BFlag := bf (fkey : Size) (fbit : Flag) footprint b reads [Bal(b.fkey)] writes [Bal(b.fkey)]
+family BNat := bn (nkey : Size) (nword : Nat) footprint b reads [Bal(b.nkey)] writes [Bal(b.nkey)]
+family BAmt := ba (akey : Size) (aword : Amount) footprint b reads [Bal(b.akey)] writes [Bal(b.akey)]
+family BPos := bp (pword : Nat) (pkey : Size) footprint b reads [Bal(b.pkey)] writes [Bal(b.pkey)]
+step BSize q := [get v := Bal(q.skey), set Bal(q.skey) := 3]
+step BFlag q := [get v := Bal(q.fkey), set Bal(q.fkey) := 5]
+step BNat q := [get v := Bal(q.nkey), set Bal(q.nkey) := 9]
+step BAmt q := [get v := Bal(q.akey), set Bal(q.akey) := 7]
+step BPos q := [get v := Bal(q.pkey), set Bal(q.pkey) := 11]

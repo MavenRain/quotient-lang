@@ -1,0 +1,10 @@
+-- The def operand case of S10 u4e (S10 s59, Q-S10-29 (a)): the key pattern Cfg(b.rkey, lim) holds the def lim.
+-- The node reads the numeral of lim from the footprint section: DRead 0 and DWrite 1 0 1 are dep only when lim is 1.
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+keyspace Cfg : Size -> Size -> Key
+def lim : Size := szS sz0
+family DRead := dr (rkey : Size) footprint b reads [Bal(b.rkey), Cfg(b.rkey, lim)] writes [Bal(b.rkey)]
+family DWrite := dw (wkey : Size) (ckey : Size) (csub : Size) footprint b reads [Bal(b.wkey)] writes [Bal(b.wkey), Cfg(b.ckey, b.csub)]
+step DRead q := [get v := Bal(q.rkey), set Bal(q.rkey) := 3]
+step DWrite q := [get v := Bal(q.wkey), set Bal(q.wkey) := 5]

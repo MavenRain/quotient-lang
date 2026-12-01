@@ -1,0 +1,5 @@
+step_Pay 3 1 | 7
+step_Pay 3 1 | 8
+step_Pay 3 1
+step_Pay 3 1 | 7 7
+step_Pay 5 2 | 7

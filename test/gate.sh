@@ -440,6 +440,9 @@ notrapwasms=0
 cases=0
 mismatches=0
 stepruns=0
+nodemods=0
+nodemalformed=0
+nodeedge=0
 wasmrefused=0
 stepexports=0
 for f in examples/*.lang test/ir/natops.lang test/ir/block.lang test/ir/step.lang test/ir/step-empty.lang test/ir/step-pages.lang; do
@@ -542,6 +545,16 @@ for f in examples/*.lang test/ir/natops.lang test/ir/block.lang test/ir/step.lan
     fail=$((fail + 1))
     continue
   fi
+  # nodetool (S10 u2, Q-S10-10 (a)) runs the same cases on the C engine of
+  # node/. Its rows must be the rows of test/run-wasm.mjs, byte for byte.
+  status=0
+  build/nodetool "$w" - <"$tmp/cases.txt" >"$tmp/nodegot.txt" 2>"$tmp/n.err" || status=$?
+  case "$status" in
+    0) cmp -s "$tmp/got.txt" "$tmp/nodegot.txt" ||
+         { echo "FAIL nodetool $f: the rows are not the rows of test/run-wasm.mjs"; fail=$((fail + 1)); } ;;
+    *) echo "FAIL nodetool $f: exit $status: $(head -n 1 "$tmp/n.err")"; fail=$((fail + 1)) ;;
+  esac
+  nodemods=$((nodemods + 1))
   cases=$((cases + $(rg -c '.' "$tmp/cases.txt" || echo 0)))
   stepruns=$((stepruns + $(rg -c '^@' "$tmp/cases.txt" || echo 0)))
   paste -d '|' "$tmp/cases.txt" "$tmp/want.txt" "$tmp/got.txt" | awk -F '|' '$2 != $3' >"$tmp/bad.txt"
@@ -556,6 +569,39 @@ done
 wasm-objdump -d "$tmp/step.wasm" 2>/dev/null |
   awk 'p { if ($0 ~ /^[0-9a-f]+ func/) sub(/^[0-9a-f]+ /, ""); if ($0 ~ / [|] /) sub(/^.* [|] /, " "); print } /^Code Disassembly:/ { p = 1 }' >"$tmp/step.wasm.txt"
 cmp -s "$tmp/step.wasm.txt" test/ir/step.wasm.txt || { echo "FAIL step.lang: the code text of the module is not test/ir/step.wasm.txt"; fail=$((fail + 1)); }
+# One truncated copy of the step module (S10 u2, Q-S10-11 (a)): the engine
+# of node/ must refuse it, and nodetool must give only the row
+# `rejected malformed` and exit 1. Byte 128 is in the body of the code
+# section.
+cutstatus=0
+head -c 128 "$tmp/step.wasm" >"$tmp/step-cut.wasm" 2>/dev/null || cutstatus=$?
+status=0
+malformed=$(build/nodetool "$tmp/step-cut.wasm" - </dev/null 2>/dev/null) || status=$?
+[ "$cutstatus:$status:$malformed" = "0:1:rejected malformed" ] ||
+  { echo "FAIL nodetool malformed step.wasm: want exit 1 and rejected malformed, got exit $status: $malformed"; fail=$((fail + 1)); }
+nodemalformed=$((nodemalformed + 1))
+# The step module with the size of its first section written as a LEB128
+# of 6 bytes with the same value (S10 u2, Q-S10-12 (a)). A u32 LEB128 has 5
+# bytes at most, so nodetool must give only the row `rejected malformed` and
+# exit 1. Byte 9 is the size byte (12) of the type section.
+lebstatus=0
+{ head -c 9 "$tmp/step.wasm" && printf '\214\200\200\200\200\000' && tail -c +11 "$tmp/step.wasm"; } >"$tmp/step-leb6.wasm" 2>/dev/null || lebstatus=$?
+status=0
+malformed=$(build/nodetool "$tmp/step-leb6.wasm" - </dev/null 2>/dev/null) || status=$?
+[ "$lebstatus:$status:$malformed" = "0:1:rejected malformed" ] ||
+  { echo "FAIL nodetool malformed step.wasm (LEB128 of 6 bytes): want exit 1 and rejected malformed, got exit $status: $malformed"; fail=$((fail + 1)); }
+nodemalformed=$((nodemalformed + 1))
+# 2 rows at the end of the memory of the step module (S10 u2, Q-S10-13 (a)).
+# The memory has 1 page, 65536 bytes. With `@8192`, nodetool puts the last
+# word at byte 65528: want exit 0. With `@8193`, nodetool puts a word at byte
+# 65536, out of the memory: want exit 1.
+for edge in 8192:0 8193:1; do
+  status=0
+  printf '@%s step_Pay 0 0 0 0\n' "${edge%:*}" | build/nodetool "$tmp/step.wasm" - >/dev/null 2>/dev/null || status=$?
+  [ "$status" = "${edge#*:}" ] ||
+    { echo "FAIL nodetool step.wasm @${edge%:*}: want exit ${edge#*:}, got exit $status"; fail=$((fail + 1)); }
+  nodeedge=$((nodeedge + 1))
+done
 # The pair row of test/ir/step.lang (S9 u5, Q-S9-37 (a)): 2 Pay steps on 4
 # different accounts, so the ind-if of `Pay Pay` holds. Each order of the 2
 # steps must give the same end state. The state has 4 words, [5, 0, 7, 9].
@@ -607,6 +653,340 @@ echo "step exports: $stepexports checked"
 echo "footprint modules: $fpmods checked"
 echo "differential: $cases cases, $mismatches mismatches"
 echo "step runs: $stepruns checked"
+echo "nodetool modules: $nodemods checked"
+echo "nodetool malformed modules: $nodemalformed checked"
+echo "nodetool page-edge rows: $nodeedge checked"
+# SHA-256 (S10 u3, Q-S10-15 (a)): build/shatool checks node/sha256.c on the 4
+# FIPS 180-4 vectors and 3 pad rows (55, 56 and 64 bytes of "a").
+status=0
+build/shatool >"$tmp/sha.txt" 2>"$tmp/err" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "FAIL sha256: exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+else
+  cat "$tmp/sha.txt"
+fi
+# The node (S10 u4b and u4d, Q-S10-17 (a), Q-S10-18 (a)): for each NAME,
+# build/quotientd run gives one row for each step of test/node/NAME.steps: the
+# txid, then `nothing` or `applied` and the words. build/quotientd ind gives the
+# pairs of the steps. The rows and the stderr lines must be the lines of
+# test/node/NAME-VERB.txt and test/node/NAME-VERB.err. NAME trace is the u4b
+# trace. NAME bound is the u4d txid trace: the words after `|` are not in the txid.
+# NAME reject is the edge trace: the node applies a word at its bound and rejects a bad word.
+# NAME def is the def operand trace: the key pattern Cfg(b.rkey, lim) holds the def lim; the ind rows change when the numeral of lim changes (Q-S10-29 (a)).
+for name in trace bound reject def poison; do
+  noderows=0
+  status=0
+  build/langc --kit build "test/node/$name.lang" -o "$tmp/node-$name.wasm" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL node $name.lang: exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+  else
+    for verb in run ind; do
+      status=0
+      build/quotientd "$verb" "$tmp/node-$name.wasm" "test/node/$name.steps" >"$tmp/node-$verb.txt" 2>"$tmp/node-$verb.err" || status=$?
+      if [ "$status" -ne 0 ]; then
+        echo "FAIL quotientd $verb $name.steps: exit $status: $(head -n 1 "$tmp/node-$verb.err")"
+        fail=$((fail + 1))
+      elif ! cmp -s "$tmp/node-$verb.txt" "test/node/$name-$verb.txt"; then
+        echo "FAIL quotientd $verb $name.steps: the rows are not the rows of test/node/$name-$verb.txt"
+        fail=$((fail + 1))
+      elif ! cmp -s "$tmp/node-$verb.err" "test/node/$name-$verb.err"; then
+        echo "FAIL quotientd $verb $name.steps: the stderr lines are not the lines of test/node/$name-$verb.err"
+        fail=$((fail + 1))
+      else
+        noderows=$((noderows + 1))
+      fi
+    done
+  fi
+  echo "quotientd $name rows: $noderows checked"
+done
+# NAME two (S10 u4e, Q-S10-29 (a)): the module of test/node/bound.lang with a
+# second quotient.footprint section (an empty section at the end). For each verb,
+# build/quotientd on test/node/bound.steps must exit 1, write the 1 row
+# `- rejected malformed` and write the 1 stderr line about the 2 sections.
+tworows=0
+if [ -f "$tmp/node-bound.wasm" ]; then
+  cp "$tmp/node-bound.wasm" "$tmp/node-two.wasm"
+  printf '\000\023\022quotient.footprint' >>"$tmp/node-two.wasm"
+  for verb in run ind; do
+    status=0
+    build/quotientd "$verb" "$tmp/node-two.wasm" test/node/bound.steps >"$tmp/node-$verb.txt" 2>"$tmp/node-$verb.err" || status=$?
+    if [ "$status" -ne 1 ]; then
+      echo "FAIL quotientd $verb two: want exit 1, got exit $status"
+      fail=$((fail + 1))
+    elif [ "$(cat "$tmp/node-$verb.txt")" != "- rejected malformed" ]; then
+      echo "FAIL quotientd $verb two: the row is not - rejected malformed"
+      fail=$((fail + 1))
+    elif [ "$(cat "$tmp/node-$verb.err")" != "quotientd: the module has 2 or more quotient.footprint sections" ]; then
+      echo "FAIL quotientd $verb two: the stderr line is not the 2 sections line"
+      fail=$((fail + 1))
+    else
+      tworows=$((tworows + 1))
+    fi
+  done
+fi
+echo "quotientd two rows: $tworows checked"
+# NAME witness (S10 u7c, Q-S10-42 (a), Q-S10-46 (a)): the module of
+# test/node/witness.lang exports witnessOk. build/quotientd run on
+# test/node/witness.steps must exit 0 and write the rows and the stderr lines of
+# test/node/witness-run.txt and test/node/witness-run.err: a good witness gives a
+# row, a bad witness gives `- rejected badWitness` and a witness word count that
+# is not 1 gives `- rejected malformed`.
+# build/quotientd ind on the same trace (S10 u8a2, Q-S10-56 (a) to Q-S10-58 (a))
+# must exit 0 and write the rows and the stderr lines of
+# test/node/witness-ind.txt and test/node/witness-ind.err: ind calls witnessOk
+# for each good line and makes no step call. A pair with a malformed line gives
+# `- rejected malformed`. If no line of the pair is malformed, a bad witness
+# gives `- rejected badWitness`. A bad witness gives no stderr line.
+witnessrows=0
+status=0
+build/langc --kit build test/node/witness.lang -o "$tmp/node-witness.wasm" 2>"$tmp/err" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "FAIL node witness.lang: exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+else
+  status=0
+  build/quotientd run "$tmp/node-witness.wasm" test/node/witness.steps >"$tmp/node-run.txt" 2>"$tmp/node-run.err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL quotientd run witness.steps: exit $status: $(head -n 1 "$tmp/node-run.err")"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/node-run.txt" test/node/witness-run.txt; then
+    echo "FAIL quotientd run witness.steps: the rows are not the rows of test/node/witness-run.txt"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/node-run.err" test/node/witness-run.err; then
+    echo "FAIL quotientd run witness.steps: the stderr lines are not the lines of test/node/witness-run.err"
+    fail=$((fail + 1))
+  else
+    witnessrows=$((witnessrows + 1))
+  fi
+  status=0
+  build/quotientd ind "$tmp/node-witness.wasm" test/node/witness.steps >"$tmp/node-ind.txt" 2>"$tmp/node-ind.err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL quotientd ind witness.steps: exit $status: $(head -n 1 "$tmp/node-ind.err")"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/node-ind.txt" test/node/witness-ind.txt; then
+    echo "FAIL quotientd ind witness.steps: the rows are not the rows of test/node/witness-ind.txt"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/node-ind.err" test/node/witness-ind.err; then
+    echo "FAIL quotientd ind witness.steps: the stderr lines are not the lines of test/node/witness-ind.err"
+    fail=$((fail + 1))
+  else
+    witnessrows=$((witnessrows + 1))
+  fi
+fi
+echo "quotientd witness rows: $witnessrows checked"
+# The verb merge (S10 u5b, Q-S10-36 (a)): build/quotientd merge gives the rows of
+# 2 pools of steps for the module of NAME bound. For test/node/bound-pool1.steps
+# and bound-pool2.steps, in the 2 orders, the rows and the stderr lines must be
+# the lines of test/node/bound-merge.txt and test/node/bound-merge.err.
+mergerows=0
+if [ -f "$tmp/node-bound.wasm" ]; then
+  for order in 12 21; do
+    poola=${order%?}
+    poolb=${order#?}
+    status=0
+    build/quotientd merge "$tmp/node-bound.wasm" "test/node/bound-pool$poola.steps" "test/node/bound-pool$poolb.steps" >"$tmp/node-merge.txt" 2>"$tmp/node-merge.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: exit $status: $(head -n 1 "$tmp/node-merge.err")"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-merge.txt" test/node/bound-merge.txt; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: the rows are not the rows of test/node/bound-merge.txt"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-merge.err" test/node/bound-merge.err; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: the stderr lines are not the lines of test/node/bound-merge.err"
+      fail=$((fail + 1))
+    else
+      mergerows=$((mergerows + 1))
+    fi
+  done
+fi
+echo "quotientd merge rows: $mergerows checked"
+# The bad pool (Q-S10-36 (a)): test/node/bound-pool3.steps has a bad line. With
+# bound-pool1.steps, in the 2 orders, build/quotientd merge must exit 1, write no
+# row and write 1 stderr line.
+badpool=0
+if [ -f "$tmp/node-bound.wasm" ]; then
+  for order in 31 13; do
+    poola=${order%?}
+    poolb=${order#?}
+    status=0
+    build/quotientd merge "$tmp/node-bound.wasm" "test/node/bound-pool$poola.steps" "test/node/bound-pool$poolb.steps" >"$tmp/node-merge.txt" 2>"$tmp/node-merge.err" || status=$?
+    if [ "$status" -ne 1 ]; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: want exit 1, got exit $status"
+      fail=$((fail + 1))
+    elif [ -s "$tmp/node-merge.txt" ]; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: want no row"
+      fail=$((fail + 1))
+    elif [ $(wc -l <"$tmp/node-merge.err") -ne 1 ]; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: want 1 stderr line"
+      fail=$((fail + 1))
+    else
+      badpool=$((badpool + 1))
+    fi
+  done
+fi
+echo "quotientd bad pool rows: $badpool checked"
+# The verb query (S10 u5c, Q-S10-37 (a), Q-S10-39 (a)): each line of
+# test/node/NAME-query.txt has the words TRACE (a file in test/node), SPACE, the
+# key words and ANSWER. build/quotientd query on the module of NAME and all the
+# words but the last must exit 0 and write no stderr line. For each line, the
+# words but the last and the answer of the node make a row. The rows must be the
+# lines of test/node/NAME-query.txt. NAME trace holds the flag 0 case: a step
+# with the run row `nothing` makes each answer `nothing`.
+for name in bound trace poison; do
+  queryrows=0
+  if [ -f "$tmp/node-$name.wasm" ]; then
+    : >"$tmp/node-query-rows.txt"
+    while read -r queryline; do
+      querywords=${queryline% *}
+      status=0
+      build/quotientd query "$tmp/node-$name.wasm" "test/node/${querywords%% *}" ${querywords#* } </dev/null >"$tmp/node-query.txt" 2>"$tmp/node-query.err" || status=$?
+      if [ "$status" -ne 0 ]; then
+        echo "FAIL quotientd query $queryline: exit $status: $(head -n 1 "$tmp/node-query.err")"
+        fail=$((fail + 1))
+      elif [ -s "$tmp/node-query.err" ]; then
+        echo "FAIL quotientd query $queryline: a stderr line: $(head -n 1 "$tmp/node-query.err")"
+        fail=$((fail + 1))
+      else
+        queryrows=$((queryrows + 1))
+      fi
+      printf '%s %s\n' "$querywords" "$(cat "$tmp/node-query.txt")" >>"$tmp/node-query-rows.txt"
+    done <"test/node/$name-query.txt"
+    if ! cmp -s "$tmp/node-query-rows.txt" "test/node/$name-query.txt"; then
+      echo "FAIL quotientd query $name: the rows are not the rows of test/node/$name-query.txt"
+      fail=$((fail + 1))
+      queryrows=0
+    fi
+  fi
+  echo "quotientd $name query rows: $queryrows checked"
+done
+# A bad KEY word (Q-S10-38 (a)): build/quotientd query must exit 1, write no row
+# and write the 1 stderr line about the word.
+badkey=0
+if [ -f "$tmp/node-bound.wasm" ]; then
+  status=0
+  build/quotientd query "$tmp/node-bound.wasm" test/node/bound.steps Bal x3 >"$tmp/node-query.txt" 2>"$tmp/node-query.err" || status=$?
+  if [ "$status" -ne 1 ]; then
+    echo "FAIL quotientd query bad key: want exit 1, got exit $status"
+    fail=$((fail + 1))
+  elif [ -s "$tmp/node-query.txt" ]; then
+    echo "FAIL quotientd query bad key: want no row"
+    fail=$((fail + 1))
+  elif [ "$(cat "$tmp/node-query.err")" != "quotientd: the key word x3 is not a word" ]; then
+    echo "FAIL quotientd query bad key: the stderr line is not the key word line"
+    fail=$((fail + 1))
+  else
+    badkey=1
+  fi
+fi
+echo "quotientd bad key rows: $badkey checked"
+# Q-S10-40 (a) (S10 s72): pool 1 and pool 4 each hold a line of the txid of
+# step_BNat 3 77. The 2 lines have the same size, thus the byte order decides:
+# the merge keeps the least line, step_BNat 3 77 | 4. The rows of the 2 orders
+# must be the lines of test/node/bound-merge4.txt.
+merge4rows=0
+if [ -f "$tmp/node-bound.wasm" ]; then
+  for order in 14 41; do
+    poola=${order%?}
+    poolb=${order#?}
+    status=0
+    build/quotientd merge "$tmp/node-bound.wasm" "test/node/bound-pool$poola.steps" "test/node/bound-pool$poolb.steps" >"$tmp/node-merge.txt" 2>"$tmp/node-merge.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: exit $status: $(head -n 1 "$tmp/node-merge.err")"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-merge.txt" test/node/bound-merge4.txt; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: the rows are not the rows of test/node/bound-merge4.txt"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-merge.err" test/node/bound-merge.err; then
+      echo "FAIL quotientd merge pool$poola pool$poolb: the stderr lines are not the lines of test/node/bound-merge.err"
+      fail=$((fail + 1))
+    else
+      merge4rows=$((merge4rows + 1))
+    fi
+  done
+fi
+echo "quotientd merge pool 4 rows: $merge4rows checked"
+# NAME demo (S10 u7d, Q-S10-4 (a), Q-S10-41 (a)): the demo rows E1 to E6 of
+# examples/demo. langc --kit check of e1.lang, e2.lang, e3.lang, e4.lang and
+# e6.lang must exit 0 and print ok. For each row `MODULE TRACE VERB`,
+# build/quotientd VERB on examples/demo/TRACE.steps with the module of
+# examples/demo/MODULE.lang must exit 0 and write the rows and the stderr lines of
+# examples/demo/TRACE-VERB.txt and examples/demo/TRACE-VERB.err (E1: the 2 orders
+# of the spends; E2: the double spend; E6: the witness forms). For E3 and E6,
+# build/quotientd merge of the 2 pools, in the 2 orders, must write the lines of
+# examples/demo/MODULE-merge.txt and examples/demo/MODULE-merge.err. Each line of
+# examples/demo/expect.txt is `FILE CODE` (E5): langc --kit check must exit 1 and
+# print `langc: CODE: ...` on stderr.
+demorows=0
+for m in e1 e2 e3 e4 e6; do
+  status=0
+  out=$(build/langc --kit check "examples/demo/$m.lang" 2>&1) || status=$?
+  if [ "$status" -ne 0 ] || [ "$out" != "ok" ]; then
+    echo "FAIL langc check demo $m.lang: want exit 0 and ok, got exit $status: $out"
+    fail=$((fail + 1))
+  else
+    demorows=$((demorows + 1))
+  fi
+done
+for m in e1 e2 e3 e6; do
+  status=0
+  build/langc --kit build "examples/demo/$m.lang" -o "$tmp/demo-$m.wasm" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL langc build demo $m.lang: exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+  fi
+done
+for row in "e1 e1 run" "e1 e1 ind" "e1 e1-swap run" "e1 e1-swap ind" "e2 e2 run" "e2 e2 ind" "e6 e6 run" "e6 e6 ind"; do
+  m=${row%% *}
+  rest=${row#* }
+  trace=${rest%% *}
+  verb=${rest#* }
+  status=0
+  build/quotientd "$verb" "$tmp/demo-$m.wasm" "examples/demo/$trace.steps" >"$tmp/demo.txt" 2>"$tmp/demo.err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL quotientd $verb demo $trace.steps: exit $status: $(head -n 1 "$tmp/demo.err")"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/demo.txt" "examples/demo/$trace-$verb.txt"; then
+    echo "FAIL quotientd $verb demo $trace.steps: the rows are not the rows of examples/demo/$trace-$verb.txt"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/demo.err" "examples/demo/$trace-$verb.err"; then
+    echo "FAIL quotientd $verb demo $trace.steps: the stderr lines are not the lines of examples/demo/$trace-$verb.err"
+    fail=$((fail + 1))
+  else
+    demorows=$((demorows + 1))
+  fi
+done
+for row in "e3 12" "e3 21" "e6 12" "e6 21"; do
+  m=${row%% *}
+  order=${row#* }
+  poola=${order%?}
+  poolb=${order#?}
+  status=0
+  build/quotientd merge "$tmp/demo-$m.wasm" "examples/demo/$m-pool$poola.steps" "examples/demo/$m-pool$poolb.steps" >"$tmp/demo.txt" 2>"$tmp/demo.err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL quotientd merge demo $m pool$poola pool$poolb: exit $status: $(head -n 1 "$tmp/demo.err")"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/demo.txt" "examples/demo/$m-merge.txt"; then
+    echo "FAIL quotientd merge demo $m pool$poola pool$poolb: the rows are not the rows of examples/demo/$m-merge.txt"
+    fail=$((fail + 1))
+  elif ! cmp -s "$tmp/demo.err" "examples/demo/$m-merge.err"; then
+    echo "FAIL quotientd merge demo $m pool$poola pool$poolb: the stderr lines are not the lines of examples/demo/$m-merge.err"
+    fail=$((fail + 1))
+  else
+    demorows=$((demorows + 1))
+  fi
+done
+while read -r file code; do
+  status=0
+  build/langc --kit check "examples/demo/$file" 2>"$tmp/err" >/dev/null || status=$?
+  first=$(head -n 1 "$tmp/err")
+  case "$status:$first" in
+    "1:langc: $code: "*) demorows=$((demorows + 1)) ;;
+    *) echo "FAIL demo $file: want exit 1 and $code, got exit $status: $first"; fail=$((fail + 1)) ;;
+  esac
+done <examples/demo/expect.txt
+echo "quotientd demo rows: $demorows checked"
 # The R0 boundary normalizes each nonzero Flag word to true.
 got=$(node test/run-wasm.mjs "$tmp/natops.wasm" flagPick 2 4 9 2>&1) || got="exit $?: $got"
 [ "$got" = 4 ] || { echo "FAIL wasm flagPick 2 4 9: want 4, got $got"; fail=$((fail + 1)); }

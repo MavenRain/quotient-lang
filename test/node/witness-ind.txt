@@ -1,0 +1,4 @@
+- rejected badWitness
+- rejected malformed
+- rejected malformed
+- rejected malformed

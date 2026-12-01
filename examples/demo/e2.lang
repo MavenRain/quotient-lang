@@ -1,0 +1,11 @@
+-- E2 (PLAN line 553): a double spend of one OutRef.
+-- The key Utxo(k) holds the value of the output k. The value 0 tells that no output is at k.
+-- Mint makes the output 0. Spend 0 1 uses the output 0 and moves its value to the key 1.
+-- Then Spend 0 2 reads the value 0 at the key 0: chk gives none, and the step gives nothing.
+def Val : Type 0 := Nat
+keyspace Utxo : Size -> Key
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+family Spend := sp (src : Size) (dst : Size) footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+step Mint q := [get v := Utxo(q.mkey), set Utxo(q.mkey) := 5]
+step Spend s := [get v := Utxo(s.src), get d := Utxo(s.dst), let c := chk v, set Utxo(s.src) := 0, set Utxo(s.dst) := c]

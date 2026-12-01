@@ -1,0 +1,6 @@
+-- E5 (PLAN line 556): ECDSA signatures concatenated into a Bag Sig.
+-- An ECDSA signature is one word; a concatenation keeps the order. A fold
+-- out of Bag Sig needs the bagComm case (law L1). This fold has six cases
+-- and no bagComm case, so it gives REFUSE_BAG_NONCOMM.
+def Sig : Type 0 := Nat
+def cat : Bag Sig -> Bag Sig := fun (b : Bag Sig) => fold (fun (h : Sig) => bagOf Sig h) (bagUnit Sig) (fun (l : Bag Sig) (r : Bag Sig) => bagOp Sig l r) (fun (x : Bag Sig) (y : Bag Sig) (z : Bag Sig) => fun (i : I) => bagAssoc Sig x y z i) (fun (x : Bag Sig) => fun (i : I) => bagUnitL Sig x i) (fun (x : Bag Sig) (y : Bag Sig) (p : Path (Bag Sig) x y) (q : Path (Bag Sig) x y) => fun (i : I) => fun (j : I) => bagSquash Sig x y p q i j) b

@@ -1590,12 +1590,128 @@ static int lower_step(Machine *m, const StepInfo *s, IrFunc *fn) {
   return 1;
 }
 
+/* The witnessOk export of a step family (Q-S10-45 (a)): the fields of the family constructor, then the
+   Witness word in; one 0/1 word out: 1 when witnessOk gives the constructor of btrue. */
+static int lower_witness(Machine *m, const StepInfo *s, uint32_t ok, IrFunc *fn) {
+  Low l;
+  Buf body = buf_under(NULL);
+  const FamilyInfo *fam = NULL;
+  const CtorInfo *c;
+  const Value *wit = NULL;
+  const Value *yes = NULL;
+  const Value **args;
+  const Env *env = NULL;
+  const Value *t;
+  const Value *v;
+  const Value *x;
+  IrScalar *params;
+  Operand r;
+  char *name;
+  size_t len = strlen(s->family);
+  uint32_t i;
+  uint32_t tag;
+  const FamilyInfo *bfam = NULL;
+  const Value *b;
+  char *bname;
+  uint32_t bctor = 0;
+  int has_bctor = 0;
+  memset(&l, 0, sizeof l);
+  l.m = m;
+  l.size_word = 1;
+  name = arena_alloc(m->arena, len + 11u);
+  if (name == NULL)
+    return oom(&l);
+  memcpy(name, "witnessOk_", 10u);
+  memcpy(name + 10, s->family, len + 1u);
+  m->def = name;
+  m->fuel = EVAL_FUEL_STEPS;
+  for (i = 0; i < m->family_count; i++)
+    if (m->families[i].name != NULL && strcmp(m->families[i].name, s->family) == 0)
+      fam = &m->families[i];
+  for (i = 0; i < m->def_count; i++) {
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, name) == 0)
+      return diag_fail(m->diag, "REFUSE_LOWER", m->def, "a definition has the name of the witness entry");
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, "Witness") == 0)
+      wit = def_value(m, i);
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, "btrue") == 0)
+      yes = def_value(m, i);
+  }
+  if (fam == NULL)
+    return internal(&l, "a step with no family");
+  if (fam->param_count != 0 || fam->ctor_count != 1 || m->ctors[fam->first_ctor].interval_count != 0)
+    return refuse(&l, "a step of a family with parameters or with more than one constructor");
+  if (wit == NULL || (!scalar_type(wit) && !size_type(m, wit)))
+    return refuse(&l, "a witness check when the type Witness is not Nat, Amount, Flag or Size");
+  if (yes == NULL || (!val_is(yes, OP_INL) && !val_is(yes, OP_INR)))
+    return refuse(&l, "a witness check when btrue is not an inl or an inr value");
+  tag = val_is(yes, OP_INL) ? 0u : 1u;
+  /* witnessOk takes a Body: the constructor body<Family> of the generated family Body. */
+  bname = arena_alloc(m->arena, len + 5u);
+  if (bname == NULL)
+    return oom(&l);
+  memcpy(bname, "body", 4u);
+  memcpy(bname + 4, s->family, len + 1u);
+  for (i = 0; i < m->family_count; i++)
+    if (m->families[i].name != NULL && strcmp(m->families[i].name, "Body") == 0)
+      bfam = &m->families[i];
+  for (i = 0; bfam != NULL && i < bfam->ctor_count; i++)
+    if (m->ctors[bfam->first_ctor + i].name != NULL && strcmp(m->ctors[bfam->first_ctor + i].name, bname) == 0) {
+      bctor = bfam->first_ctor + i;
+      has_bctor = 1;
+    }
+  if (!has_bctor)
+    return refuse(&l, "a witness check when Body has no constructor for the step family");
+  c = &m->ctors[fam->first_ctor];
+  params = arena_alloc(m->arena, ((size_t)c->field_count + 2u) * sizeof *params);
+  args = arena_alloc(m->arena, ((size_t)c->field_count + 1u) * sizeof *args);
+  if (params == NULL || args == NULL)
+    return oom(&l);
+  l.local_count = c->field_count + 1u;
+  for (i = 0; i < c->field_count; i++) {
+    t = eval_core(m, env, c->fields[i].type);
+    if (!got(&l, t))
+      return 0;
+    params[i] = val_is(t, OP_FLAG) ? IR_SCALAR_FLAG : IR_SCALAR_NAT;
+    args[i] = fresh(&l, operand(ex_local(&l, i)));
+    if (!got(&l, args[i]))
+      return 0;
+    env = env_push(m, env, args[i]);
+    if (env == NULL)
+      return oom(&l);
+  }
+  params[c->field_count] = val_is(wit, OP_FLAG) ? IR_SCALAR_FLAG : IR_SCALAR_NAT;
+  t = val_ctor(m, fam->first_ctor, args, c->field_count);
+  b = t == NULL ? NULL : val_ctor(m, bctor, &t, 1);
+  v = b == NULL ? NULL : apply_value(m, def_value(m, ok), b);
+  x = v == NULL ? NULL : fresh(&l, operand(ex_local(&l, c->field_count)));
+  v = x == NULL ? NULL : apply_value(m, v, x);
+  if (!got(&l, v) || !lower(&l, &body, v, &r))
+    return 0;
+  if (!emit(&l, &body, stmt_expr(&l, IR_STMT_RETURN, ex_bin(&l, IR_OP_EQ, ex_load(&l, r.w, 0), ex_const(&l, tag)))))
+    return 0;
+  fn->name = name;
+  fn->params = params;
+  fn->param_count = c->field_count + 1u;
+  fn->result = IR_SCALAR_FLAG;
+  fn->local_count = l.local_count;
+  fn->body = block_of(&body);
+  fn->heap_words = 0;
+  fn->buffer_words = 0;
+  fn->read_words = 0;
+  fn->step_mark = 0;
+  if (!heap_block(&fn->body, &fn->heap_words) || fn->heap_words > IR_HEAP_WORDS_MAX)
+    return diag_fail(m->diag, "REFUSE_LOWER", m->def, "heap use has no static bound");
+  return 1;
+}
+
 int lower_program(Machine *m, IrProgram *prog) {
-  IrFunc *funcs = arena_alloc(m->arena, ((size_t)m->def_count + (size_t)m->step_count + 1u) * sizeof *funcs);
+  IrFunc *funcs = arena_alloc(m->arena, ((size_t)m->def_count + 2u * (size_t)m->step_count + 1u) * sizeof *funcs);
   Entry e;
   size_t n = 0;
   uint32_t i;
   int entry;
+  uint32_t ok = 0;
+  int has_ok = 0;
   prog->funcs = funcs;
   prog->func_count = 0;
   prog->custom_name = NULL;
@@ -1612,6 +1728,17 @@ int lower_program(Machine *m, IrProgram *prog) {
   }
   for (i = 0; i < m->step_count; i++) {
     if (!lower_step(m, &m->steps[i], &funcs[n]))
+      return 0;
+    n++;
+  }
+  /* The witnessOk exports come after the step exports (Q-S10-45 (a)). */
+  for (i = 0; i < m->def_count; i++)
+    if (m->defs[i].origin == ORIGIN_PROGRAM && m->defs[i].name != NULL && strcmp(m->defs[i].name, "witnessOk") == 0) {
+      ok = i;
+      has_ok = 1;
+    }
+  for (i = 0; has_ok && i < m->step_count; i++) {
+    if (!lower_witness(m, &m->steps[i], ok, &funcs[n]))
       return 0;
     n++;
   }
@@ -1646,10 +1773,14 @@ int ind_clause_seen(const IndRow *row, uint32_t c) {
 
 /* The section quotient.footprint (S9 u4; the layout: Q-S9-25 (a), the
    operand kinds: Q-S9-31 (a) and Q-S9-33 (a), the clauses: Q-S9-34 (a)).
+   Version 2 (S10 u4b0, Q-S10-21 (a)): a family record also holds the field
+   names of the family, in the export parameter order.
    FpOut counts the bytes when buf is NULL, else it also writes them. */
 typedef struct {
   unsigned char *buf;
   size_t len;
+  Machine *m; /* for def_value (Q-S10-22 (a)) */
+  const char *bad; /* the first footprint def with no closed numeral value */
 } FpOut;
 
 static void fp_byte(FpOut *o, unsigned v) {
@@ -1673,6 +1804,50 @@ static void fp_name(FpOut *o, const char *name) {
   fp_uleb(o, (uint64_t)n);
   for (i = 0; i < n; i++)
     fp_byte(o, (unsigned char)name[i]);
+}
+
+/* The numeral of a closed def value (Q-S10-22 (a)): a Nat numeral, or a
+   Size value (the count of its 1-field constructors on a 0-field
+   constructor). The result is 0 when the value has no closed numeral. */
+static int fp_numeral(const Machine *m, const Value *v, uint64_t *out) {
+  uint64_t n = 0;
+  if (v != NULL && v->kind == VAL_NAT) {
+    *out = v->nat;
+    return 1;
+  }
+  while (v != NULL && val_is(v, OP_CTOR)) {
+    const CtorInfo *c = &m->ctors[v->inst];
+    const FamilyInfo *fam = &m->families[c->family];
+    if (fam->name == NULL || strcmp(fam->name, "Size") != 0 || v->argc != fam->param_count + c->field_count)
+      return 0;
+    if (c->field_count == 0u) {
+      *out = n;
+      return 1;
+    }
+    if (c->field_count != 1u)
+      return 0;
+    n++;
+    v = v->args[fam->param_count];
+  }
+  return 0;
+}
+
+/* A def name of a footprint, then the numeral of the def (Q-S10-22 (a)).
+   The first def with no closed numeral value goes to o->bad:
+   lower_footprint refuses it. */
+static void fp_def(FpOut *o, const char *name) {
+  Machine *m = o->m;
+  uint64_t n = 0;
+  uint32_t at = m->def_count;
+  uint32_t i;
+  for (i = 0; i < m->def_count; i++)
+    if (m->defs[i].name != NULL && strcmp(m->defs[i].name, name) == 0)
+      at = i;
+  m->fuel = EVAL_FUEL_STEPS;
+  if (o->bad == NULL && (at == m->def_count || !fp_numeral(m, def_value(m, at), &n)))
+    o->bad = name;
+  fp_name(o, name);
+  fp_uleb(o, n);
 }
 
 /* 1 when the declaration is a footprint family (the rule of ind_family in
@@ -1706,7 +1881,8 @@ static uint64_t fp_family_index(const DeclList *decls, const char *name) {
 }
 
 /* A key pattern: the space name, arg_count, then each operand: 0 and the
-   field name, 1 and the numeral, or 2 and the def name. */
+   field name, 1 and the numeral, or 2, the def name and the numeral of the
+   def (Q-S10-22 (a)). */
 static void fp_pattern(FpOut *o, const KeyPat *k) {
   size_t i;
   fp_name(o, k->space);
@@ -1724,14 +1900,15 @@ static void fp_pattern(FpOut *o, const KeyPat *k) {
       break;
     case PAT_ARG_NAME:
       fp_byte(o, 2);
-      fp_name(o, a->name);
+      fp_def(o, a->name);
       break;
     }
   }
 }
 
 /* A literal operand: 0 and the field name of family a, 1 and the numeral,
-   2 and the def name, or 3 and the field name of family b. */
+   2, the def name and the numeral of the def (Q-S10-22 (a)), or 3 and the
+   field name of family b. */
 static void fp_operand(FpOut *o, const IndOperand *x) {
   switch (x->kind) {
   case IND_OPD_FIELD_A:
@@ -1747,7 +1924,7 @@ static void fp_operand(FpOut *o, const IndOperand *x) {
     if (x->name == NULL)
       fp_uleb(o, x->nat);
     else
-      fp_name(o, x->name);
+      fp_def(o, x->name);
     break;
   }
 }
@@ -1789,14 +1966,60 @@ static void fp_row(FpOut *o, const DeclList *decls, const IndRow *row) {
   }
 }
 
-/* The section bytes: the version byte 1, family_count and each family (its
-   name, its binder name, read_count and the reads, write_count and the
+/* The family NAME that has a constructor, or NULL (the family of fp_ctor). */
+static const FamilyInfo *fp_info(const Machine *m, const char *name) {
+  uint32_t i;
+  for (i = 0; i < m->family_count; i++) {
+    const FamilyInfo *f = &m->families[i];
+    if (f->name != NULL && name != NULL && strcmp(f->name, name) == 0 && f->ctor_count != 0)
+      return f;
+  }
+  return NULL;
+}
+
+/* The type byte of the field F of a constructor of FAM (section version 3,
+   Q-S10-25 (a)): 0 Nat, 1 Size, 2 Flag, 3 Amount. Each other type gives 4
+   (Q-S10-26 (a)); a field type that uses a parameter or an earlier field
+   is not evaluated. A family with a step has no field of the type 4
+   (lower_step). */
+static unsigned fp_type(Machine *m, const FamilyInfo *fam, const FieldInfo *f) {
+  const Value *t;
+  if (fam == NULL || fam->param_count != 0 || f->type == NULL || f->recursive || f->dependent || f->over_recursive || f->path)
+    return 4u;
+  t = eval_core(m, NULL, f->type);
+  if (t == NULL)
+    return 4u;
+  if (val_is(t, OP_NAT))
+    return 0u;
+  if (size_type(m, t))
+    return 1u;
+  if (val_is(t, OP_FLAG))
+    return 2u;
+  return val_is(t, OP_AMOUNT) ? 3u : 4u;
+}
+
+/* The constructor of the family NAME, or NULL. Its point fields, in order,
+   are the parameters of the export step_NAME (lower_step). */
+static const CtorInfo *fp_ctor(const Machine *m, const char *name) {
+  uint32_t i;
+  for (i = 0; i < m->family_count; i++) {
+    const FamilyInfo *f = &m->families[i];
+    if (f->name != NULL && name != NULL && strcmp(f->name, name) == 0 && f->ctor_count != 0)
+      return &m->ctors[f->first_ctor];
+  }
+  return NULL;
+}
+
+/* The section bytes: the version byte 3, family_count and each family (its
+   name, its binder name, field_count and each field (its name, then its
+   type byte: fp_type), read_count and the reads, write_count and the
    writes), then row_count and each row of the Ind matrix. */
 static void fp_section(FpOut *o, const Machine *m, const DeclList *decls) {
   size_t i;
   size_t j;
   uint32_t r;
-  fp_byte(o, 1);
+  const CtorInfo *c;
+  fp_byte(o, 3);
   fp_uleb(o, fp_family_count(decls));
   for (i = 0; i < decls->count; i++) {
     const Decl *d = &decls->items[i];
@@ -1805,6 +2028,12 @@ static void fp_section(FpOut *o, const Machine *m, const DeclList *decls) {
       continue;
     fp_name(o, d->name);
     fp_name(o, f->binder);
+    c = fp_ctor(m, d->name);
+    fp_uleb(o, c == NULL ? 0 : (uint64_t)c->field_count);
+    for (j = 0; c != NULL && j < c->field_count; j++) {
+      fp_name(o, c->fields[j].name);
+      fp_byte(o, fp_type(o->m, fp_info(m, d->name), &c->fields[j]));
+    }
     fp_uleb(o, (uint64_t)f->read_count);
     for (j = 0; j < f->read_count; j++)
       fp_pattern(o, &f->reads[j]);
@@ -1818,10 +2047,14 @@ static void fp_section(FpOut *o, const Machine *m, const DeclList *decls) {
 }
 
 int lower_footprint(Machine *m, const DeclList *decls, IrProgram *prog) {
-  FpOut o = {NULL, 0};
+  FpOut o = {NULL, 0, m, NULL};
   if (fp_family_count(decls) == 0)
     return 1;
   fp_section(&o, m, decls);
+  if (o.bad != NULL) {
+    m->def = o.bad;
+    return diag_fail(m->diag, "REFUSE_LOWER", m->def, "a footprint def with no closed numeral value");
+  }
   o.buf = arena_alloc(m->arena, o.len);
   if (o.buf == NULL)
     return diag_fail(m->diag, "OOM", m->def, "out of memory");

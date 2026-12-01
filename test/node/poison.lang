@@ -1,0 +1,5 @@
+-- A stored Amount can equal the memory initialization word.
+def Val : Type 0 := Amount
+keyspace Bal : Size -> Key
+family Mint := mk (key : Size) (spare : Size) footprint b reads [] writes [Bal(b.key), Bal(b.spare)]
+step Mint p := [set Bal(p.key) := 11936128518282651045]

@@ -1,0 +1,9 @@
+-- The witness rows of S10 u7c (Q-S10-42 (a), Q-S10-46 (a)): witnessOk gives btrue only for the witness word 7.
+-- A good witness gives a row; a bad witness gives `- rejected badWitness`; a witness word count that is not 1 gives `- rejected malformed`.
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+family Pay := pay (pkey : Size) (pword : Nat) footprint b reads [Bal(b.pkey)] writes [Bal(b.pkey)]
+step Pay q := [get v := Bal(q.pkey), set Bal(q.pkey) := 4]
+def Witness : Type 0 := Nat
+def witnessOk : Body -> Witness -> Sum Unit Unit :=
+  fun (b : Body) (w : Witness) => flagIf (natEq w 7) btrue bfalse

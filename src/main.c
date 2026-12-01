@@ -334,13 +334,57 @@ static void fd_put(const FpIn *in, FILE *out, const char *s) {
   if (out != NULL && in->ok) fputs(s, out);
 }
 
+/* The field names of a family record (section version 3; the names are
+   Q-S10-21 (a)), in the export parameter order. */
+typedef struct {
+  char **names;
+  uint64_t count;
+} FdFields;
+
+/* 1 if NAME is a field name of FIELDS. */
+static int fd_field_known(const FdFields *fields, const char *name) {
+  uint64_t i;
+  if (name == NULL)
+    return 0;
+  for (i = 0; i < fields->count; i++)
+    if (strcmp(fields->names[i], name) == 0)
+      return 1;
+  return 0;
+}
+
+/* The largest type byte of a field (Q-S10-25 (a), Q-S10-26 (a)): 0 Nat,
+   1 Size, 2 Flag, 3 Amount, 4 each other type. */
+#define FD_TYPE_MAX 4u
+
+/* The field list of a family record: field_count, then each name and its
+   type byte. A name that is in the list 2 times or a type byte above
+   FD_TYPE_MAX gives a bad section. The footprint text does not show the
+   type. */
+static void fd_fields(FpIn *in, Arena *arena, FdFields *fields) {
+  uint64_t n = fd_uleb(in);
+  uint64_t i;
+  fields->names = NULL;
+  fields->count = 0;
+  in->ok = in->ok && n <= in->len - in->pos;
+  fields->names = in->ok ? arena_alloc(arena, (size_t)n * sizeof *fields->names + 1) : NULL;
+  in->ok = in->ok && fields->names != NULL;
+  for (i = 0; i < n && in->ok; i++) {
+    char *name = fd_name(in, arena);
+    unsigned type = (unsigned)fd_byte(in);
+    in->ok = in->ok && name != NULL && !fd_field_known(fields, name) && type <= FD_TYPE_MAX;
+    if (in->ok)
+      fields->names[fields->count++] = name;
+  }
+}
+
 /* A pattern argument (Q-S9-31 (a)): 0 and a field name (printed
    BINDER.field), 1 and a numeral, or 2 and a def name. */
-static void fd_pat_arg(FpIn *in, Arena *arena, const char *binder, FILE *out) {
+static void fd_pat_arg(FpIn *in, Arena *arena, const char *binder, const FdFields *fields, FILE *out) {
   unsigned kind = fd_byte(in);
   char *name = kind == 1 ? NULL : fd_name(in, arena);
   uint64_t nat = kind == 1 ? fd_uleb(in) : 0;
-  in->ok = in->ok && kind <= 2;
+  if (kind == 2) (void)fd_uleb(in); /* the numeral of the def (Q-S10-22 (a)): no print */
+  in->ok = in->ok && kind <= 2 && (kind != 0 || fd_field_known(fields, name));
   if (out == NULL || !in->ok) return;
   if (kind == 0) fprintf(out, "%s.", binder);
   if (kind == 1) fprintf(out, "%llu", (unsigned long long)nat);
@@ -348,7 +392,7 @@ static void fd_pat_arg(FpIn *in, Arena *arena, const char *binder, FILE *out) {
 }
 
 /* A key pattern: the space name, arg_count, then each argument. */
-static void fd_pattern(FpIn *in, Arena *arena, const char *binder, FILE *out) {
+static void fd_pattern(FpIn *in, Arena *arena, const char *binder, const FdFields *fields, FILE *out) {
   char *space = fd_name(in, arena);
   uint64_t n = fd_uleb(in);
   uint64_t i;
@@ -356,50 +400,55 @@ static void fd_pattern(FpIn *in, Arena *arena, const char *binder, FILE *out) {
   fd_put(in, out, n == 0 ? "" : "(");
   for (i = 0; i < n && in->ok; i++) {
     fd_put(in, out, i == 0 ? "" : ", ");
-    fd_pat_arg(in, arena, binder, out);
+    fd_pat_arg(in, arena, binder, fields, out);
   }
   fd_put(in, out, n == 0 ? "" : ")");
 }
 
 /* A pattern list: the count, then each pattern. */
-static void fd_list(FpIn *in, Arena *arena, const char *binder, const char *head, FILE *out) {
+static void fd_list(FpIn *in, Arena *arena, const char *binder, const FdFields *fields, const char *head, FILE *out) {
   uint64_t n = fd_uleb(in);
   uint64_t i;
   fd_put(in, out, head);
   for (i = 0; i < n && in->ok; i++) {
     fd_put(in, out, i == 0 ? "" : ", ");
-    fd_pattern(in, arena, binder, out);
+    fd_pattern(in, arena, binder, fields, out);
   }
   fd_put(in, out, "]");
 }
 
-/* A family record: its name, its binder name, the reads, the writes. */
-static char *fd_family(FpIn *in, Arena *arena, FILE *out) {
+/* A family record: its name, its binder name, the field list (version 3,
+   Q-S10-21 (a); the text does not show it), the reads, the writes. */
+static char *fd_family(FpIn *in, Arena *arena, FdFields *fields, FILE *out) {
   char *name = fd_name(in, arena);
   char *binder = fd_name(in, arena);
+  fd_fields(in, arena, fields);
   if (out != NULL && in->ok) fprintf(out, "%s: footprint %s", name, binder);
-  fd_list(in, arena, binder, " reads [", out);
-  fd_list(in, arena, binder, " writes [", out);
+  fd_list(in, arena, binder, fields, " reads [", out);
+  fd_list(in, arena, binder, fields, " writes [", out);
   fd_put(in, out, "\n");
   return name;
 }
 
 /* An Ind operand (Q-S9-33 (a)): 0 a field of family a, 1 a Nat, 2 a closed
-   def, 3 a field of family b. */
-static void fd_operand(FpIn *in, Arena *arena, FILE *out) {
+   def, 3 a field of family b. A field name that is not in the field list
+   of its family gives a bad section (Q-S10-21 (a)). */
+static void fd_operand(FpIn *in, Arena *arena, const FdFields *fa, const FdFields *fb, FILE *out) {
   IndOperand x;
   unsigned kind = fd_byte(in);
   memset(&x, 0, sizeof x);
   x.kind = kind == 0 ? IND_OPD_FIELD_A : kind == 3 ? IND_OPD_FIELD_B : IND_OPD_CONST;
   x.name = kind == 1 ? NULL : fd_name(in, arena);
   x.nat = kind == 1 ? fd_uleb(in) : 0;
+  if (kind == 2) (void)fd_uleb(in); /* the numeral of the def (Q-S10-22 (a)): no print */
   in->ok = in->ok && kind <= 3;
+  in->ok = in->ok && (kind != 0 || fd_field_known(fa, x.name)) && (kind != 3 || fd_field_known(fb, x.name));
   if (out != NULL && in->ok) ind_operand_print(&x, out);
 }
 
 /* A row: the family indexes of a and b, the verdict byte (0 ind, 1 dep and
    the space name, 2 ind-if and the clauses, Q-S9-34 (a)). */
-static void fd_row(FpIn *in, Arena *arena, char *const *names, uint64_t count, FILE *out) {
+static void fd_row(FpIn *in, Arena *arena, char *const *names, const FdFields *fields, uint64_t count, FILE *out) {
   uint64_t a = fd_uleb(in);
   uint64_t b = fd_uleb(in);
   unsigned verdict;
@@ -417,32 +466,34 @@ static void fd_row(FpIn *in, Arena *arena, char *const *names, uint64_t count, F
     fd_put(in, out, c == 0 ? " (" : " and (");
     for (l = 0; l < lits && in->ok; l++) {
       fd_put(in, out, l == 0 ? "" : " or ");
-      fd_operand(in, arena, out);
+      fd_operand(in, arena, &fields[a], &fields[b], out);
       fd_put(in, out, " != ");
-      fd_operand(in, arena, out);
+      fd_operand(in, arena, &fields[a], &fields[b], out);
     }
     fd_put(in, out, ")");
   }
   fd_put(in, out, "\n");
 }
 
-/* The section payload: the version 1, family_count and each family, then
+/* The section payload: the version 3, family_count and each family, then
    row_count and each row; no byte after the last row. */
 static int fd_section(FpIn *in, Arena *arena, FILE *out) {
   uint64_t count;
   uint64_t rows;
   uint64_t i;
   char **names;
-  in->ok = in->ok && fd_byte(in) == 1;
+  FdFields *fields;
+  in->ok = in->ok && fd_byte(in) == 3;
   count = fd_uleb(in);
   in->ok = in->ok && count <= in->len - in->pos;
   names = in->ok ? arena_alloc(arena, (size_t)count * sizeof *names + 1) : NULL;
-  in->ok = in->ok && names != NULL;
+  fields = in->ok ? arena_alloc(arena, (size_t)count * sizeof *fields + 1) : NULL;
+  in->ok = in->ok && names != NULL && fields != NULL;
   for (i = 0; i < count && in->ok; i++)
-    names[i] = fd_family(in, arena, out);
+    names[i] = fd_family(in, arena, &fields[i], out);
   rows = fd_uleb(in);
   for (i = 0; i < rows && in->ok; i++)
-    fd_row(in, arena, names, count, out);
+    fd_row(in, arena, names, fields, count, out);
   return in->ok && in->pos == in->len;
 }
 

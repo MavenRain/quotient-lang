@@ -1,0 +1,16 @@
+-- The eval check case of S10 s28: the Pay step of test/ir/step.lang and
+-- 3 mint steps. A mint step sets a constant in the word of its key.
+-- MintD (S10 s30) has 2 declared writes and 1 set: the row has - for the write with no set.
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from), Bal(b.to)] writes [Bal(b.from), Bal(b.to)]
+family MintA := ma (dma : Size) footprint b reads [Bal(b.dma)] writes [Bal(b.dma)]
+family MintB := mb (dmb : Size) footprint b reads [Bal(b.dmb)] writes [Bal(b.dmb)]
+family MintC := mc (dmc : Size) footprint b reads [Bal(b.dmc)] writes [Bal(b.dmc)]
+family MintD := md (dmd : Size) (dme : Size) footprint b reads [Bal(b.dmd)] writes [Bal(b.dmd), Bal(b.dme)]
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+step Pay p := [get x := Bal(p.from), get y := Bal(p.to), let z := chk x, let w := flagIf (natEq y 0) x y, set Bal(p.from) := w, set Bal(p.to) := z]
+step MintA q := [get v := Bal(q.dma), set Bal(q.dma) := 3]
+step MintB q := [get v := Bal(q.dmb), set Bal(q.dmb) := 5]
+step MintC q := [get v := Bal(q.dmc), set Bal(q.dmc) := 9]
+step MintD q := [get v := Bal(q.dmd), set Bal(q.dmd) := 7]

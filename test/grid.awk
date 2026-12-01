@@ -3,6 +3,8 @@
 # small values, and, when the entry has no loop, also the values at the 2^32
 # and 2^64 limits (the ADD_CARRY cases). An entry with a loop gets
 # only small values, because a large count runs past the evaluator fuel.
+# A witnessOk_<Family> export (Q-S10-49 (a)) also gets only small values:
+# its slots are Size words, and `langc eval` refuses a Size above 65535.
 BEGIN {
   small = "0 1 2 3 5 7"
   big = small " 4294967295 4294967296 4294967297 18446744073709551615"
@@ -45,7 +47,7 @@ BEGIN {
 }
 /^ +(repeat|while) / { if (!instep) loop[n] = 1 }
 END {
-  for (i = 1; i <= n; i++) cases(name[i], types[i], loop[i] ? small : big)
+  for (i = 1; i <= n; i++) cases(name[i], types[i], (loop[i] || name[i] ~ /^witnessOk_/) ? small : big)
   for (i = 1; i <= sn; i++) stepcases(i)
 }
 function cases(nm, ty, nats,    t, nt, k, c, nc, j, v, nv, m, out) {
