@@ -1,0 +1,4 @@
+sig-good.steps Bal 3 4
+sig-good.steps Bal 5 4
+sig-badsig.steps Bal 3 nothing
+sig-badkey.steps Bal 3 nothing

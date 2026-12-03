@@ -666,6 +666,16 @@ if [ "$status" -ne 0 ]; then
 else
   cat "$tmp/sha.txt"
 fi
+# BLS12-381 field (S10b u2, Q-S10b-1 (a), Q-S10b-11 (a)): build/blstool checks
+# node/bls12381.c on rows K1 to K7 (the constants, the coordinates, G1 and G2).
+status=0
+build/blstool >"$tmp/bls.txt" 2>"$tmp/err" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "FAIL bls12381: exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+else
+  cat "$tmp/bls.txt"
+fi
 # The node (S10 u4b and u4d, Q-S10-17 (a), Q-S10-18 (a)): for each NAME,
 # build/quotientd run gives one row for each step of test/node/NAME.steps: the
 # txid, then `nothing` or `applied` and the words. build/quotientd ind gives the
@@ -907,6 +917,100 @@ if [ -f "$tmp/node-bound.wasm" ]; then
   done
 fi
 echo "quotientd merge pool 4 rows: $merge4rows checked"
+# NAME sig (S10b u6, Q-S10b-2, 3, 5, 8, 9, 22, 23, 24 (a)): the module of
+# test/node/sig.lang exports keyOk_Pay. build/quotientd run and ind on
+# test/node/sig.steps must exit 0 and match test/node/sig-run.{txt,err} and
+# test/node/sig-ind.{txt,err}. merge of valid signed pools (12, 21) matches
+# test/node/sig-merge.{txt,err}; merge with a badSig or badKey pool (both
+# orders) exits 0 with `- rejected badSig` or `- rejected badKey` and empty
+# stderr. query matches test/node/sig-query.txt.
+sigrows=0
+sigqrows=0
+status=0
+build/langc --kit build test/node/sig.lang -o "$tmp/node-sig.wasm" 2>"$tmp/err" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "FAIL node sig.lang: exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+else
+  for verb in run ind; do
+    status=0
+    build/quotientd "$verb" "$tmp/node-sig.wasm" test/node/sig.steps >"$tmp/node-sig-$verb.txt" 2>"$tmp/node-sig-$verb.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd $verb sig.steps: exit $status: $(head -n 1 "$tmp/node-sig-$verb.err")"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-sig-$verb.txt" "test/node/sig-$verb.txt"; then
+      echo "FAIL quotientd $verb sig.steps: the rows are not the rows of test/node/sig-$verb.txt"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-sig-$verb.err" "test/node/sig-$verb.err"; then
+      echo "FAIL quotientd $verb sig.steps: the stderr lines are not the lines of test/node/sig-$verb.err"
+      fail=$((fail + 1))
+    else
+      sigrows=$((sigrows + 1))
+    fi
+  done
+  for order in 12 21; do
+    poola=${order%?}
+    poolb=${order#?}
+    status=0
+    build/quotientd merge "$tmp/node-sig.wasm" "test/node/sig-pool$poola.steps" "test/node/sig-pool$poolb.steps" >"$tmp/node-sig-merge.txt" 2>"$tmp/node-sig-merge.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd merge sig pool$poola pool$poolb: exit $status: $(head -n 1 "$tmp/node-sig-merge.err")"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-sig-merge.txt" test/node/sig-merge.txt; then
+      echo "FAIL quotientd merge sig pool$poola pool$poolb: the rows are not the rows of test/node/sig-merge.txt"
+      fail=$((fail + 1))
+    elif ! cmp -s "$tmp/node-sig-merge.err" test/node/sig-merge.err; then
+      echo "FAIL quotientd merge sig pool$poola pool$poolb: the stderr lines are not the lines of test/node/sig-merge.err"
+      fail=$((fail + 1))
+    else
+      sigrows=$((sigrows + 1))
+    fi
+  done
+  for pair in "sig-pool-badsig sig-pool1 badSig" "sig-pool1 sig-pool-badsig badSig" "sig-pool-badkey sig-pool1 badKey" "sig-pool1 sig-pool-badkey badKey" "sig-pool-badsig sig-pool-badkey badSig" "sig-pool-badkey sig-pool-badsig badSig"; do
+    pa=${pair%% *}
+    rest=${pair#* }
+    pb=${rest%% *}
+    want=${rest#* }
+    status=0
+    build/quotientd merge "$tmp/node-sig.wasm" "test/node/$pa.steps" "test/node/$pb.steps" >"$tmp/node-sig-merge.txt" 2>"$tmp/node-sig-merge.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd merge $pa $pb: exit $status: $(head -n 1 "$tmp/node-sig-merge.err")"
+      fail=$((fail + 1))
+    elif [ "$(cat "$tmp/node-sig-merge.txt")" != "- rejected $want" ]; then
+      echo "FAIL quotientd merge $pa $pb: want - rejected $want, got $(cat "$tmp/node-sig-merge.txt")"
+      fail=$((fail + 1))
+    elif [ -s "$tmp/node-sig-merge.err" ]; then
+      echo "FAIL quotientd merge $pa $pb: want empty stderr"
+      fail=$((fail + 1))
+    else
+      sigrows=$((sigrows + 1))
+    fi
+  done
+  : >"$tmp/node-sig-query-rows.txt"
+  while read -r queryline; do
+    querywords=${queryline% *}
+    status=0
+    build/quotientd query "$tmp/node-sig.wasm" "test/node/${querywords%% *}" ${querywords#* } </dev/null >"$tmp/node-sig-query.txt" 2>"$tmp/node-sig-query.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "FAIL quotientd query sig $queryline: exit $status: $(head -n 1 "$tmp/node-sig-query.err")"
+      fail=$((fail + 1))
+    elif [ -s "$tmp/node-sig-query.err" ]; then
+      echo "FAIL quotientd query sig $queryline: a stderr line: $(head -n 1 "$tmp/node-sig-query.err")"
+      fail=$((fail + 1))
+    else
+      sigqrows=$((sigqrows + 1))
+    fi
+    printf '%s %s
+' "$querywords" "$(cat "$tmp/node-sig-query.txt")" >>"$tmp/node-sig-query-rows.txt"
+  done <test/node/sig-query.txt
+  if ! cmp -s "$tmp/node-sig-query-rows.txt" test/node/sig-query.txt; then
+    echo "FAIL quotientd query sig: the rows are not the rows of test/node/sig-query.txt"
+    fail=$((fail + 1))
+    sigqrows=0
+  fi
+fi
+echo "quotientd sig rows: $sigrows checked"
+echo "quotientd sig query rows: $sigqrows checked"
 # NAME demo (S10 u7d, Q-S10-4 (a), Q-S10-41 (a)): the demo rows E1 to E6 of
 # examples/demo. langc --kit check of e1.lang, e2.lang, e3.lang, e4.lang and
 # e6.lang must exit 0 and print ok. For each row `MODULE TRACE VERB`,

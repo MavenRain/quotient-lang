@@ -1,0 +1,22 @@
+-- The signed step rows of S10b u6 (Q-S10b-2, 3, 5, 8, 9, 24 (a)):
+-- keyOk_Pay binds pkey 3 to KEY[0] (sk = 1, G1 generator) and pkey 5 to KEY[1]
+-- (ethereum/bls12-381-tests v0.1.2, CC0-1.0).
+def Val : Type 0 := Nat
+keyspace Bal : Size -> Key
+family Pay := pay (pkey : Size) (pword : Nat) footprint b reads [Bal(b.pkey)] writes [Bal(b.pkey)]
+step Pay q := [get v := Bal(q.pkey), set Bal(q.pkey) := 4]
+def pkEq : Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Flag :=
+  fun a1 a2 a3 a4 a5 a6 b1 b2 b3 b4 b5 b6 =>
+    flagIf (natEq a1 b1)
+      (flagIf (natEq a2 b2)
+        (flagIf (natEq a3 b3)
+          (flagIf (natEq a4 b4)
+            (flagIf (natEq a5 b5) (natEq a6 b6) flagNo)
+            flagNo) flagNo) flagNo) flagNo
+def keyOk_Pay : Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Flag :=
+  fun pkey pword k1 k2 k3 k4 k5 k6 =>
+    flagIf (natEq pkey 3)
+      (pkEq k1 k2 k3 k4 k5 k6 10948764884159420308 2780237799254240271 14080658508445169925 11623291730934869080 7806400890582735599 18103045581585958587)
+      (flagIf (natEq pkey 5)
+        (pkEq k1 k2 k3 k4 k5 k6 11858489851661368209 8757795826653063684 2516039569617838692 5707905707209581071 15483670305983253766 8936857959257339802)
+        flagNo)

@@ -4,6 +4,7 @@
 # build/nodetool (S10 u2). node/sha256.c is the SHA-256 of the node;
 # build/shatool checks it (S10 u3).
 # node/quotientd.c is the batch node: build/quotientd (S10 u4).
+# node/bls12381.c is the BLS12-381 field code; build/blstool checks it (S10b u2).
 TCC ?= tcc
 CC ?= cc
 CFLAGS = -std=c99 -Wall -Werror -Isrc
@@ -18,13 +19,14 @@ NODE = node/engine.c node/wasmread.c
 NODE_TOOL = test/nodetool.c $(NODE)
 WASMREAD_TOOL = test/wasmreadtool.c $(NODE)
 SHA_TOOL = test/shatool.c node/sha256.c
-QUOTIENTD = node/quotientd.c $(NODE) node/sha256.c
+BLS_TOOL = test/blstool.c node/bls12381.c node/sha256.c
+QUOTIENTD = node/quotientd.c $(NODE) node/sha256.c node/bls12381.c
 NODE_HEADERS = $(wildcard node/*.h)
 HEADERS = $(wildcard src/*.h src/front/*.h)
 
 .PHONY: build check check-clang clean
 
-build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/quotientd
+build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/blstool build/quotientd
 
 build/domain.c: domain/domain.lang gen/embed.c
 	mkdir -p build
@@ -52,6 +54,9 @@ build/nodetool: $(NODE_TOOL) $(HEADERS) $(NODE_HEADERS)
 build/shatool: $(SHA_TOOL) $(NODE_HEADERS)
 	mkdir -p build
 	$(TCC) $(CFLAGS) -Inode -o build/shatool $(SHA_TOOL)
+build/blstool: $(BLS_TOOL) $(NODE_HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -Inode -o build/blstool $(BLS_TOOL)
 build/quotientd: $(QUOTIENTD) $(NODE_HEADERS)
 	mkdir -p build
 	$(TCC) $(CFLAGS) -Inode -o build/quotientd $(QUOTIENTD)
@@ -70,11 +75,12 @@ check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) $(NOTRAP_TOOL)
 	$(CC) $(CLANG_FLAGS) -Inode $(NODE_TOOL)
 	$(CC) $(CLANG_FLAGS) -Inode $(SHA_TOOL)
+	$(CC) $(CLANG_FLAGS) -Inode $(BLS_TOOL)
 	$(CC) $(CLANG_FLAGS) -Inode $(QUOTIENTD)
 	$(CC) $(CLANG_FLAGS) -Inode $(WASMREAD_TOOL)
 	$(CC) $(CLANG_FLAGS) test/reporttool.c
 
-check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/quotientd build/wasmreadtool check-clang
+check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/blstool build/quotientd build/wasmreadtool check-clang
 	build/wasmreadtool
 	sh test/gate.sh
 	sh test/review.sh

@@ -57,6 +57,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bls12381.h"
 #include "engine.h"
 #include "sha256.h"
 
@@ -433,6 +434,12 @@ typedef struct {
   const uint64_t *after;
   int witness; /* 1 when the module exports witnessOk_<Family> */
   unsigned wfunc; /* the witness export, when witness is 1 */
+  int has_key; /* 1 when the module exports keyOk_<Family> (Q-S10b-5 (a)) */
+  unsigned kfunc; /* the key export, when has_key is 1 */
+  unsigned char pk[G1_BYTES]; /* compressed G1 public key (Q-S10b-8 (a)) */
+  unsigned char sig[G2_BYTES]; /* compressed G2 signature (Q-S10b-8 (a)) */
+  const unsigned char *msg; /* signed line bytes [first..end of pk token] */
+  size_t msg_len;
 } Step;
 
 /* The largest word of a Size field (STEP_SIZE_MAX of the checker). */
@@ -526,6 +533,40 @@ static RunStop line_words(Line *line, uint64_t *words, uint64_t *count) {
  * type (step_bounds), and m is 1 or more. The byte at END is
  * in the buffer, and the parse writes a 0 after the name. WORDS has room
  * for each word of the line. Gives NULL for a good line, else the cause. */
+/* Lowercase hex nibble [0-9a-f] -> 0..15, else -1 (Q-S10b-8 (a)). */
+static int hex_nibble(unsigned char c) {
+  if (c >= '0' && c <= '9') return (int)(c - '0');
+  if (c >= 'a' && c <= 'f') return (int)(c - 'a' + 10);
+  return -1;
+}
+
+/* Decodes 2 * SIZE lowercase hex bytes at AT into OUT. Gives 1, else 0. */
+static int hex_decode(const unsigned char *at, size_t size, unsigned char *out) {
+  size_t i = 0;
+  while (i < size) {
+    int hi = hex_nibble(at[2 * i]);
+    int lo = hex_nibble(at[2 * i + 1]);
+    if (hi < 0 || lo < 0) return 0;
+    out[i] = (unsigned char)((hi << 4) | lo);
+    i++;
+  }
+  return 1;
+}
+
+/* Reads the last token of [START, *END), skipping trailing space and tab.
+ * Moves *END to the start of the token. Gives 1, else 0 when none exists. */
+static int line_rtoken(const unsigned char *start, unsigned char **end, FpName *token) {
+  unsigned char *p = *end;
+  unsigned char *tok_end;
+  while (p > start && (p[-1] == ' ' || p[-1] == '\t')) p--;
+  tok_end = p;
+  while (p > start && p[-1] != ' ' && p[-1] != '\t') p--;
+  token->at = p;
+  token->size = (size_t)(tok_end - p);
+  *end = p;
+  return token->size > 0;
+}
+
 static const char *step_parse(const Engine *e, const Footprint *fp, unsigned char *at, unsigned char *end, uint64_t *words, Step *step) {
   Line line = {at, end};
   FpName name;
@@ -534,6 +575,12 @@ static const char *step_parse(const Engine *e, const Footprint *fp, unsigned cha
   uint64_t count = 0;
   RunStop stop;
   char wname[256];
+  unsigned char saved;
+  int found;
+  step->has_key = 0;
+  step->kfunc = 0;
+  step->msg = NULL;
+  step->msg_len = 0;
   if (!line_token(&line, &name)) return "the line has no word";
   if (name.size <= 5 || memcmp(name.at, "step_", 5) != 0) return "the first word is not step_<Family>";
   if (memchr(name.at, 0, name.size) != NULL) return "the name has a byte 0";
@@ -541,9 +588,12 @@ static const char *step_parse(const Engine *e, const Footprint *fp, unsigned cha
   family.size = name.size - 5;
   while (i < fp->family_count && !fp_same(fp->families[i].name, family)) i++;
   if (i == fp->family_count) return "the footprint has no record of the family";
+  saved = line.at < line.end ? *line.at : 0;
   *line.at = 0;
+  found = engine_find(e, (const char *)name.at, &step->func);
+  if (line.at < line.end) *line.at = saved;
   if (line.at < line.end) line.at++;
-  if (!engine_find(e, (const char *)name.at, &step->func)) return "the module does not export the step";
+  if (!found) return "the module does not export the step";
   step->family = &fp->families[i];
   step->field_count = engine_params(e, step->func);
   if (step->field_count != step->family->field_count) return "the parameter count of the export is not the field count of the record";
@@ -553,6 +603,23 @@ static const char *step_parse(const Engine *e, const Footprint *fp, unsigned cha
   wname[10 + family.size] = 0;
   step->witness = engine_find(e, wname, &step->wfunc);
   if (step->witness && engine_params(e, step->wfunc) <= step->field_count) return "the witness export takes no witness word";
+  memcpy(wname, "keyOk_", 6);
+  memcpy(wname + 6, family.at, family.size);
+  wname[6 + family.size] = 0;
+  step->has_key = engine_find(e, wname, &step->kfunc);
+  if (step->has_key && engine_params(e, step->kfunc) != step->field_count + 6) return "the key export parameter count is not the field count plus 6";
+  if (step->has_key) {
+    unsigned char *rend = line.end;
+    FpName sig_tok;
+    FpName pk_tok;
+    if (!line_rtoken(line.at, &rend, &sig_tok)) return "the signed step has no sig token";
+    if (sig_tok.size != 4 + 2 * G2_BYTES || memcmp(sig_tok.at, "sig:", 4) != 0 || !hex_decode(sig_tok.at + 4, G2_BYTES, step->sig)) return "the sig token is not sig:<192 lower hex>";
+    if (!line_rtoken(line.at, &rend, &pk_tok)) return "the signed step has no pk token";
+    if (pk_tok.size != 3 + 2 * G1_BYTES || memcmp(pk_tok.at, "pk:", 3) != 0 || !hex_decode(pk_tok.at + 3, G1_BYTES, step->pk)) return "the pk token is not pk:<96 lower hex>";
+    step->msg = at;
+    step->msg_len = (size_t)((pk_tok.at + pk_tok.size) - at);
+    line.end = rend;
+  }
   stop = line_words(&line, words, &count);
   if (stop == RUN_BAD) return "a field is not a word";
   if (count != step->field_count) return "the count of the fields is not the parameter count of the export";
@@ -684,7 +751,9 @@ typedef enum {
   APPLY_NOTHING, /* the step gives nothing: the row `nothing` */
   APPLY_BAD, /* the step is not good: the row of a bad line */
   APPLY_HOST, /* a host failure: no row */
-  APPLY_WITNESS /* the witness export gives 0: the row `- rejected badWitness` */
+  APPLY_WITNESS, /* the witness export gives 0: the row `- rejected badWitness` */
+  APPLY_SIG, /* BLS Verify gives 0: the row `- rejected badSig` */
+  APPLY_KEY /* the key export gives 0: the row `- rejected badKey` */
 } Apply;
 
 /* The rows of a run of a trace: ROWS_STEP, the row of each line (the verb
@@ -807,6 +876,51 @@ static void step_row(const Engine *e, const Step *s, const unsigned char digest[
  * of 1 or more. Gives APPLY_WITNESS and the *CAUSE for the flag 0. Gives
  * APPLY_BAD and the *CAUSE when the engine refuses the call. Gives
  * APPLY_HOST and the *CAUSE when the call has a host error. */
+/* Reads 8 bytes at AT as one big-endian uint64_t word (Q-S10b-9 (a)). */
+static uint64_t key_be_word(const unsigned char *at) {
+  uint64_t w = 0;
+  unsigned b = 0;
+  while (b < 8) {
+    w = (w << 8) | (uint64_t)at[b];
+    b++;
+  }
+  return w;
+}
+
+/* The signature and key test of the step S (S10b u6, Q-S10b-2 (a),
+ * Q-S10b-3 (a), Q-S10b-8 (a), Q-S10b-9 (a), Q-S10b-23 (a)): verifies the
+ * BLS12-381 signature first, then calls keyOk_<Family>(F1..Fk, K1..K6). */
+static Apply step_sig(Engine *e, const Step *s, const char **cause) {
+  uint64_t *args = NULL;
+  uint64_t flag = 0;
+  uint64_t i = 0;
+  EngineResult called;
+  if (!s->has_key) return APPLY_ROW;
+  if (!bls12381_verify(s->pk, s->msg, s->msg_len, s->sig)) {
+    return apply_stop(APPLY_SIG, "the signature is not valid", cause);
+  }
+  if (s->field_count > ((size_t)-1) / sizeof *args - 6) {
+    return apply_stop(APPLY_HOST, "no memory for the key call", cause);
+  }
+  args = malloc(((size_t)s->field_count + 6) * sizeof *args);
+  if (args == NULL) return apply_stop(APPLY_HOST, "no memory for the key call", cause);
+  while (i < s->field_count) {
+    args[i] = s->fields[i];
+    i++;
+  }
+  i = 0;
+  while (i < 6) {
+    args[s->field_count + i] = key_be_word(s->pk + 8 * i);
+    i++;
+  }
+  called = engine_call(e, s->kfunc, args, (unsigned)(s->field_count + 6), &flag);
+  free(args);
+  if (called == ENGINE_REFUSE) return apply_stop(APPLY_BAD, engine_message(e), cause);
+  if (called == ENGINE_HOST) return apply_stop(APPLY_HOST, engine_message(e), cause);
+  if (flag == 0) return apply_stop(APPLY_KEY, "the key export gives 0", cause);
+  return APPLY_ROW;
+}
+
 static Apply step_witness(Engine *e, const Step *s, const char **cause) {
   uint64_t flag = 0;
   EngineResult called;
@@ -825,7 +939,9 @@ static Apply step_witness(Engine *e, const Step *s, const char **cause) {
 static Apply step_call(State *state, Engine *e, const Step *s, const unsigned char digest[32], uint64_t *out, Rows rows, const char **cause) {
   uint64_t flag = 0;
   EngineResult called;
-  Apply tested = step_witness(e, s, cause);
+  Apply tested = step_sig(e, s, cause);
+  if (tested != APPLY_ROW) return tested;
+  tested = step_witness(e, s, cause);
   if (tested != APPLY_ROW) return tested;
   if (!step_words(state, e, s)) return apply_stop(APPLY_BAD, NO_WORDS, cause);
   called = engine_call(e, s->func, s->fields, (unsigned)s->field_count, &flag);
@@ -889,8 +1005,10 @@ static int run_trace(Engine *e, const Footprint *fp, const char *path, Rows rows
     cause = step_parse(e, fp, at, end, words, &step);
     if (cause == NULL) applied = step_apply(state, e, &step, rows, &cause);
     if (applied == APPLY_BAD && rows == ROWS_STEP) bad_line(number, cause);
+    if (applied == APPLY_SIG && rows == ROWS_STEP) puts("- rejected badSig");
+    if (applied == APPLY_KEY && rows == ROWS_STEP) puts("- rejected badKey");
     if (applied == APPLY_WITNESS && rows == ROWS_STEP) puts("- rejected badWitness");
-    if (applied == APPLY_BAD || applied == APPLY_NOTHING || applied == APPLY_WITNESS) *answer = ANSWER_NOTHING;
+    if (applied == APPLY_BAD || applied == APPLY_NOTHING || applied == APPLY_WITNESS || applied == APPLY_SIG || applied == APPLY_KEY) *answer = ANSWER_NOTHING;
     if (applied == APPLY_HOST) status = host_failure(cause);
     at = end < bytes + size ? end + 1 : end;
     number++;
@@ -1024,6 +1142,14 @@ static int pair_print(const Footprint *fp, const Step *x, Apply mark_x, const St
     puts("- rejected malformed");
     return 0;
   }
+  if (mark_x == APPLY_SIG || mark_y == APPLY_SIG) {
+    puts("- rejected badSig");
+    return 0;
+  }
+  if (mark_x == APPLY_KEY || mark_y == APPLY_KEY) {
+    puts("- rejected badKey");
+    return 0;
+  }
   if (mark_x == APPLY_WITNESS || mark_y == APPLY_WITNESS) {
     puts("- rejected badWitness");
     return 0;
@@ -1050,10 +1176,11 @@ static int run_pairs(Engine *e, const Footprint *fp, const char *path) {
   uint64_t *words = NULL;
   unsigned char *at = NULL;
   unsigned long number = 1;
-  Step steps[2] = {{NULL, 0, 0, NULL, 0, NULL, 0, 0}, {NULL, 0, 0, NULL, 0, NULL, 0, 0}};
+  Step steps[2];
   const char *causes[2] = {NULL, NULL};
   Apply marks[2] = {APPLY_ROW, APPLY_ROW};
   int status = 0;
+  memset(steps, 0, sizeof steps);
   if (!read_file(path, &bytes, &size)) {
     fprintf(stderr, "quotientd: cannot read %s\n", path);
     return 1;
@@ -1070,7 +1197,8 @@ static int run_pairs(Engine *e, const Footprint *fp, const char *path) {
     unsigned char *end = memchr(at, '\n', (size_t)(bytes + size - at));
     if (end == NULL) end = bytes + size;
     causes[side] = step_parse(e, fp, at, end, words + side * room, &steps[side]);
-    marks[side] = causes[side] == NULL ? step_witness(e, &steps[side], &causes[side]) : APPLY_BAD;
+    marks[side] = causes[side] == NULL ? step_sig(e, &steps[side], &causes[side]) : APPLY_BAD;
+    if (marks[side] == APPLY_ROW) marks[side] = step_witness(e, &steps[side], &causes[side]);
     if (marks[side] == APPLY_BAD) fprintf(stderr, "quotientd: line %lu: %s\n", number, causes[side]);
     if (marks[side] == APPLY_HOST) status = host_failure(causes[side]);
     if (status == 0 && number > 1) status = pair_print(fp, &steps[1 - side], marks[1 - side], &steps[side], marks[side]);
@@ -1118,12 +1246,13 @@ static void merge_print(const MergeRow *r) {
  * file for the parse, TEXT holds a copy that the parse does not change.
  * A line that step_parse rejects gives 1 stderr line (the file, the line
  * number, the cause) and status 1 (Q-S10-33 (a)). */
-static int pool_rows(const Engine *e, const Footprint *fp, const char *path, unsigned char *bytes, const unsigned char *text, size_t size, uint64_t *words, MergeRow *rows, size_t *count) {
+static int pool_rows(Engine *e, const Footprint *fp, const char *path, unsigned char *bytes, const unsigned char *text, size_t size, uint64_t *words, MergeRow *rows, size_t *count, int *bad_sig, int *bad_key) {
   unsigned char *at = bytes;
   unsigned long number = 1;
   int status = 0;
   while (status == 0 && at < bytes + size) {
     Step step;
+    Apply tested = APPLY_ROW;
     const char *cause;
     unsigned char *end = memchr(at, '\n', (size_t)(bytes + size - at));
     if (end == NULL) end = bytes + size;
@@ -1132,8 +1261,16 @@ static int pool_rows(const Engine *e, const Footprint *fp, const char *path, uns
       fprintf(stderr, "quotientd: %s: line %lu: %s\n", path, number, cause);
       status = 1;
     }
-    if (status == 0 && !step_txid(&step, rows[*count].txid)) status = host_failure("no memory for the txid");
-    if (status == 0) {
+    if (status == 0) tested = step_sig(e, &step, &cause);
+    if (status == 0 && tested == APPLY_BAD) {
+      fprintf(stderr, "quotientd: %s: line %lu: %s\n", path, number, cause);
+      status = 1;
+    }
+    if (status == 0 && tested == APPLY_HOST) status = host_failure(cause);
+    if (status == 0 && tested == APPLY_SIG) *bad_sig = 1;
+    if (status == 0 && tested == APPLY_KEY) *bad_key = 1;
+    if (status == 0 && !*bad_sig && !*bad_key && !step_txid(&step, rows[*count].txid)) status = host_failure("no memory for the txid");
+    if (status == 0 && !*bad_sig && !*bad_key) {
       rows[*count].line = text + (at - bytes);
       rows[*count].size = (size_t)(end - at);
       *count += 1;
@@ -1148,7 +1285,7 @@ static int pool_rows(const Engine *e, const Footprint *fp, const char *path, uns
  * txid of the lines of the 2 POOL files, in the order of the txid. For a
  * repeated txid the row has the least line in byte order, so the 2 orders
  * of the files give the same bytes. A bad line gives no rows. */
-static int run_merge(const Engine *e, const Footprint *fp, char **paths) {
+static int run_merge(Engine *e, const Footprint *fp, char **paths) {
   unsigned char *bytes[2] = {NULL, NULL};
   unsigned char *text[2] = {NULL, NULL};
   size_t sizes[2] = {0, 0};
@@ -1158,6 +1295,8 @@ static int run_merge(const Engine *e, const Footprint *fp, char **paths) {
   size_t i = 0;
   unsigned side = 0;
   int status = 0;
+  int bad_sig = 0;
+  int bad_key = 0;
   while (status == 0 && side < 2) {
     if (!read_file(paths[side], &bytes[side], &sizes[side])) {
       fprintf(stderr, "quotientd: cannot read %s\n", paths[side]);
@@ -1179,13 +1318,19 @@ static int run_merge(const Engine *e, const Footprint *fp, char **paths) {
   }
   side = 0;
   while (status == 0 && side < 2) {
-    status = pool_rows(e, fp, paths[side], bytes[side], text[side], sizes[side], words, rows, &count);
+    status = pool_rows(e, fp, paths[side], bytes[side], text[side], sizes[side], words, rows, &count, &bad_sig, &bad_key);
     side++;
   }
-  if (status == 0) qsort(rows, count, sizeof *rows, merge_order);
-  while (status == 0 && i < count) {
-    if (i == 0 || memcmp(rows[i].txid, rows[i - 1].txid, 32) != 0) merge_print(&rows[i]);
-    i++;
+  if (status == 0 && bad_sig) {
+    puts("- rejected badSig");
+  } else if (status == 0 && bad_key) {
+    puts("- rejected badKey");
+  } else {
+    if (status == 0) qsort(rows, count, sizeof *rows, merge_order);
+    while (status == 0 && i < count) {
+      if (i == 0 || memcmp(rows[i].txid, rows[i - 1].txid, 32) != 0) merge_print(&rows[i]);
+      i++;
+    }
   }
   side = 0;
   while (side < 2) {

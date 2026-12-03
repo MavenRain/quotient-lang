@@ -1,0 +1,9 @@
+0490fae8100e803993af031194274c2062a3390b9bc2c2ebb203699814905ce8 applied 1 4
+597c59aeb7e2ec11d4b5d51e75575d506c9d32ade8e6563beae194e21baa55aa applied 1 4
+af79c2ce388d235ee0377985d7952532525e2d861d78dec62bbfb3bfec0f9eb2 applied 1 4
+- rejected badSig
+- rejected badSig
+- rejected badKey
+37cf4d4ad6d8cf76c0c66cf022104ca7ddfb07ff5a93a3980685bb04a2bf1cef applied 1 4
+- rejected malformed
+- rejected malformed

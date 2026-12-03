@@ -1,0 +1,8 @@
+0490fae8100e803993af031194274c2062a3390b9bc2c2ebb203699814905ce8 597c59aeb7e2ec11d4b5d51e75575d506c9d32ade8e6563beae194e21baa55aa ind
+597c59aeb7e2ec11d4b5d51e75575d506c9d32ade8e6563beae194e21baa55aa af79c2ce388d235ee0377985d7952532525e2d861d78dec62bbfb3bfec0f9eb2 dep
+- rejected badSig
+- rejected badSig
+- rejected badSig
+- rejected badKey
+- rejected malformed
+- rejected malformed

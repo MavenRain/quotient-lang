@@ -17,7 +17,19 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S10 DONE (2026-11-30): T1 part 2. The C node `quotientd`
+Status: S10b DONE (2026-12-02): T1 part 3. `quotientd` (`node/`) has its
+own C99 BLS12-381 minimal-pubkey-size PoP verifier (`node/bls12381.c`,
+`node/bls12381.h`: 32-bit Fp limbs, Fp2/Fp6/Fp12 tower, G1 and G2,
+optimal ate pairing, RFC 9380 SSWU hash-to-curve on `node/sha256.c`,
+KeyValidate, CoreVerify and Verify). A family whose module exports
+`keyOk_<Family>` requires `pk:` and `sig:` tokens on each trace line. A
+failed signature check gives `- rejected badSig` (N6), and a failed
+`keyOk_<Family>` check gives `- rejected badKey`, across `run`, `ind`,
+`merge` and `query`. `build/blstool` checks the field, curve, pairing,
+RFC 9380 hash-to-curve and `ethereum/bls12-381-tests` v0.1.2 vectors
+(`test/node/bls12381-eth-v0.1.2.txt`), and the gate checks the signed
+trace cases while keeping demo E1 to E6 green.
+S10 DONE (2026-11-30): T1 part 2. The C node `quotientd`
 (`node/`) has its own C99 Wasm engine and SHA-256, and it reads the
 section `quotient.footprint` of a module. Its verbs are `run`, `ind`,
 `merge` (the mempool) and `query` (the query answers). Bytes that the
@@ -54,8 +66,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S10b (T1
-part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`)).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S11 (T3:
+the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20)).
 
 ## 1. Rulings
 
@@ -94,7 +106,7 @@ the result type. An abort is a value, never a trap. The step type is
 | N3 | A step aborts only from the values that it read (the frame law, section 5). An aborted step leaves the state as it was: `step b s = nothing` and the run keeps `s`. | S5 |
 | N4 | Recursion is structural only: the eliminators of the base types. There is no general fixpoint. | kernel, `REFUSE_PARTIAL` |
 | N5 | The Wasm writer emits no `unreachable` and no trap form, and uses static memory only. `test/notraptool.c` checks each built module (relay-lang 5c386bb, permit-lang S3). | S1, S9 DONE |
-| N6 | The C node never gives an error to a program. Bytes that it cannot decode, a bad witness and a bad signature are values: `rejected malformed`, `rejected badWitness`, `rejected badSig`. | S10 DONE (malformed, badWitness), S10b (badSig) |
+| N6 | The C node never gives an error to a program. Bytes that it cannot decode, a bad witness and a bad signature are values: `rejected malformed`, `rejected badWitness`, `rejected badSig`. | S10 DONE (malformed, badWitness), S10b DONE (badSig) |
 | N7 | No equality test on `Eff` or on `Blockchain`. Equality of two effects over an infinite `State` is not decidable (X6). The checker refuses the test. S6 DONE: a two-argument test on `Eff` or on `Blockchain` gives `REFUSE_EQ_UNDECIDABLE`, also through an alias (Q-S6-6 (a)); eq-eff.lang, eq-eff-alias.lang, eq-chain.lang. | S6 |
 
 Refusals at run time are values. Refusals at check time are `REFUSE_*`
@@ -376,6 +388,10 @@ Assumptions (named, never proved in the language):
   Store) -> Path Digest (storeRoot a) (storeRoot b) -> Path Store a b`
   (Q-S8-4 (a)). `langc check --json` lists `rootInj` in `axioms`.
 - O2 `Sig` is commutative: BLS12-381 aggregation (crypto ruling).
+  S10b note (Q-S10b-4 (a)): S10b does one signature verify per line and
+  `rejected badSig`. O2 stays open (at the latest the S15 G4 "BLS
+  quorum" example); the min-pk PoP ciphersuite (Q-S10b-2 (a)) keeps the
+  bytes the same when O2 comes.
 - O3 Hash collision resistance of `Digest` (v1: SHA-256 in the C node).
   S8 DONE: the kernel assumption rows `nodeDigestInj`, `storeLeafInj`
   and `nodeNotEmpty` (Q-S8-8 (b)), for the proof of `inclSound`. A
@@ -599,7 +615,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S8 | `FinMap`, `canon`, `root`, inclusion proof, `UTxO`, `Valid`, `compose`; O1, O3; L7. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 204 evals, 4 notrap modules, 7 notrap bad rows, 10 spine evals, 83 valid Wasm modules, 3516 differential cases with 0 mismatches, 27 ind rows, 0 failures). The soundness proof of the Foata decider stays OPEN (Q-S7-4 (a)). Mutants: 26 of 26 KILLED. |
 | S9 | T1 part 1: the Wasm step modules with their footprints; the notrap rows. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 6 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5307 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 0 failures). Mutants: 45 of 45 KILLED. |
 | S10 | T1 part 2: `quotientd`: the Wasm engine, SHA-256, the mempool, the query answers, N6 (`rejected malformed`, `rejected badWitness`); the demo E1 to E6. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 7 SHA-256 vectors, 18 quotientd rows, 8 quotientd query rows, 18 demo rows, 0 failures). Mutants: 50 of 50 KILLED (42 in the close run, 8 in a second run after a runner fix). |
-| S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | |
+| S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 0 failures). Mutants: 12 of 12 KILLED. |
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | |
 | S12 | A1: canonical forms and `langc fmt`. | |
 | S13 | A2: `langc check --json`. | |
@@ -677,9 +693,11 @@ restore check and a serial gate): 8 KILLED.
   (sec 3), `QC` (sec 4), the frame law (sec 7), the consensus colimit
   (sec 10), shards (sec 11), `FinMap` and `root` (sec 12). The checker of
   section 5 is the mechanization of the frame law for each program.
-- K3 SHA-256 (S10) and BLS12-381 (S10b) in C99 that TinyCC builds. A
-  BLS12-381 tree in C is large. S10b surveys the sources (charter-lang has
-  concrete crypto) and records the choice.
+- K3 SHA-256 (S10) and BLS12-381 (S10b) in C99 that TinyCC builds.
+  BLS12-381 is own C99 in `node/bls12381.c` and `node/bls12381.h`
+  (32-bit limbs for Fp, Fp2/Fp6/Fp12 tower, G1 and G2, optimal ate
+  pairing, RFC 9380 SSWU hash-to-curve on `node/sha256.c`, min-pk PoP
+  Verify; no external library; Q-S10b-1 (a), Q-S10b-2 (a)).
 - K4 The Wasm engine of `quotientd` (S10): an own C99 interpreter in
   `node/` for the MVP subset that `langc` emits (permit-lang Q-S0-1
   precedent, Q-S10-5 (a)).
@@ -1240,8 +1258,9 @@ recommendation (a).
 - Q-S10-54: the SPEC.md text for S10. RULED (a) by the USER, 2026-11-29
   (S10): no SPEC.md edit at the S10 close.
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
-  S10 close edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md
-  and README.md are behind, for a later docs slice.
+  S10 close (and S10b close, Q-S10b-26 (a)) edits docs/PLAN.md only.
+  SPEC.md, STATUS.md, VALIDATION.md and README.md are behind, for a
+  later docs slice.
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1254,3 +1273,119 @@ recommendation (a).
 - Q-S10-58: the stderr of ind for a bad witness line. RULED (a) by the
   USER, 2026-11-29 (S10): ind writes no stderr line for a bad witness
   line, as `run`.
+- Q-S10b-1: the BLS12-381 source. RULED (a) by the USER, 2026-12-01
+  (S10b): own C99 in `node/bls12381.c` and `node/bls12381.h` (32-bit
+  limbs for Fp, Fp2/Fp6/Fp12 tower, G1 and G2, optimal ate pairing, and
+  RFC 9380 SSWU hash-to-curve on `node/sha256.c`, with no external
+  library).
+- Q-S10b-2: the ciphersuite. RULED (a) by the USER, 2026-12-01 (S10b):
+  minimal-pubkey-size with proof of possession (G1 48-byte key, G2
+  96-byte signature, `BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_`); the
+  node runs Verify (KeyValidate then CoreVerify with the POP DST), and
+  PopVerify waits for O2.
+- Q-S10b-3: the signed trace line. RULED (a) by the USER, 2026-12-01
+  (S10b): the trace line carries the key and signature, and the signed
+  message is the line bytes without the signature; a verify failure
+  prints `- rejected badSig` and the run continues, while a pass hands
+  the key to the guest so the node stays generic.
+- Q-S10b-4: aggregation scope. RULED (a) by the USER, 2026-12-01 (S10b):
+  S10b does one signature verify per line and `rejected badSig`; O2
+  stays open (at the latest for the S15 G4 "BLS quorum" example), and
+  the PoP ciphersuite keeps the bytes the same when O2 comes.
+- Q-S10b-5: which lines need a signature. RULED (a) by the USER,
+  2026-12-01 (S10b): only a family whose module exports `keyOk_<Family>`
+  requires a signature (the `witnessOk_<Family>` form, no footprint
+  change), so the S10 rows and demo E1 to E6 stay true (Q-S10-4 (a)).
+- Q-S10b-6: the test vector sources. RULED (a) by the USER, 2026-12-01
+  (S10b): RFC 9380 Appendix J.10.1 and K.1 for hash-to-curve, and
+  `ethereum/bls12-381-tests` sign and verify cases (min-pk, POP DST)
+  copied into `test/node` after a license check.
+- Q-S10b-7: the gate time cap. CLOSED by measurement, 2026-12-02 (S10b):
+  no BLS12-381 gate row exceeds 10 s in tcc (one pairing 0.1025 s,
+  CoreVerify 0.1857 s, u4 blstool 3.06 s, u6 blstool 5.36 s, u6 sig mini
+  6.79 s), so no cap is needed.
+- Q-S10b-8: the signed line syntax. RULED (a) by the USER, 2026-12-01
+  (S10b): `step_<Family> F1..Fk [| W1..Wm] pk:<96 hex> sig:<192 hex>`
+  with lowercase hex compressed points; the message runs from byte 0
+  through the last byte of the `pk` token; bad hex gives `- rejected
+  malformed` and failed Verify gives `- rejected badSig`.
+- Q-S10b-9: the key ownership check. RULED (a) by the USER, 2026-12-01
+  (S10b): after Verify passes, the node calls `keyOk_<Family>(F1..Fk,
+  K1..K6)` with the 48 key bytes as 6 big-endian words; flag 0 gives `-
+  rejected badKey` and the step export stays unchanged.
+- Q-S10b-10: the Fp2 square root. RULED (a) by the USER, 2026-12-01
+  (S10b): Algorithm 9 of eprint 2012/685 (p = 3 mod 4), with the result
+  accepted only when `x*x == a`.
+- Q-S10b-11: the field check values. RULED (a) by the USER, 2026-12-01
+  (S10b): `build/blstool` checks Fp and Fp2 with published constants
+  only (p from RFC 9380 8.8.1, generators from pairing-friendly-curves
+  4.2.1, Z = -(2 + u) from RFC 9380 8.8.2) plus curve, sqrt, ring and
+  carry identities.
+- Q-S10b-12: the u3 curve checks. RULED (a) by the USER, 2026-12-01
+  (S10b): group identities in `blstool` ([r]G = O, doubling, addition,
+  negation, identity) plus the Appendix D.1 generator bytes of
+  draft-irtf-cfrg-pairing-friendly-curves-16, with no derived point
+  tables.
+- Q-S10b-13: the subgroup check. RULED (a) by the USER, 2026-12-01
+  (S10b): naive [r]P = O for G1 and G2 (draft-irtf-cfrg-bls-signature-07
+  section 1.3).
+- Q-S10b-14: the curve coordinates and formulas. RULED (a) by the USER,
+  2026-12-01 (S10b): Jacobian points with EFD `dbl-2009-l` and
+  `add-2007-bl` and explicit P = O, Q = O, P = Q and P = -Q branches,
+  each checked in `blstool`.
+- Q-S10b-15: the final exponentiation hard part. RULED (a) by the USER,
+  2026-12-02 (S10b): exact `(p^4 - p^2 + 1) / r` (alpha = 1), matching
+  draft-irtf-cfrg-pairing-friendly-curves-16 Appendix C `e_0..e_11`
+  byte-for-byte.
+- Q-S10b-16: the Miller loop form. RULED (a) by the USER, 2026-12-02
+  (S10b): twisted Jacobian doubling and mixed addition on E'(Fp2) with
+  zero inversions in the 63-step loop, verified identical to Appendix
+  A.2 after `final_exp`.
+- Q-S10b-17: the pairing API and Fp12 arithmetic. RULED (a) by the USER,
+  2026-12-02 (S10b): expose `bls12381_miller_loop`, `bls12381_final_exp`
+  and `bls12381_pairing` over `fp12_mul` and `fp12_sqr` (no sparse
+  `mul_014` or cyclotomic squaring), letting CoreVerify share one
+  `final_exp`.
+- Q-S10b-18: the r17 STEP 0 file count. RULED (a) by the USER,
+  2026-12-02 (S10b): set `step0-s10b-r17.expected` line 113 to 243
+  (`pre-u4.txt` created before STEP 0) and rerun the u4 chain.
+- Q-S10b-19: the SSWU map-to-curve form. RULED (a) by the USER,
+  2026-12-02 (S10b): direct RFC 9380 Section 6.6.2 SSWU on E' reusing
+  `fp2_inv` and `fp2_sqrt` (Alg 9), with zero Tonelli-Shanks constants.
+- Q-S10b-20: G2 cofactor clearing. RULED (a) by the USER, 2026-12-02
+  (S10b): Budroni-Pintore fast G2 cofactor clearing (RFC 9380 Appendix
+  G.3), cross-checked against `[h_eff]P` in `blstool`.
+- Q-S10b-21: expand_message_xmd DST support. RULED (a) by the USER,
+  2026-12-02 (S10b): support both short DST (1..255 bytes, RFC 9380
+  Section 5.3.1) and oversize DST (> 255 bytes, Section 5.3.3) over a
+  streaming SHA-256 helper, verified with RFC 9380 K.1 and K.2.
+- Q-S10b-22: merge signature checks. RULED (a) by the USER, 2026-12-02
+  (S10b): `quotientd merge` checks all lines of both pools; any
+  malformed line or `keyOk` engine refusal keeps Q-S10-33 (a) (exit 1,
+  stderr); else any badSig prints `- rejected badSig` (exit 0); else any
+  badKey prints `- rejected badKey` (exit 0); else sorted `TXID LINE`
+  rows (preserving L2/E3 order-independence).
+- Q-S10b-23: check order and ind precedence. RULED (a) by the USER,
+  2026-12-02 (S10b): per-line order is parse, Verify (`badSig`), `keyOk`
+  (`badKey`), `witnessOk` (`badWitness`), step; `ind` pair precedence is
+  malformed > badSig > badKey > badWitness > ind/dep, with no stderr for
+  badSig or badKey.
+- Q-S10b-24: keyOk export lowering. RULED (a) by the USER, 2026-12-02
+  (S10b): `keyOk_<Family>` in `test/node/sig.lang` is a plain program
+  `def` lowered and exported by existing `entry_of` in
+  `src/front/lower.c`, with zero edits under `src/`.
+- Q-S10b-25: the eth signature vector layout. RULED (a) by the USER,
+  2026-12-02 (S10b): copy all 29 verify and 10 sign vectors from
+  `ethereum/bls12-381-tests` v0.1.2 (CC0-1.0) with source notice into
+  one ASCII file `test/node/bls12381-eth-v0.1.2.txt`, and check all 29
+  verify plus 11 G1 and 13 G2 fixed-size deserialization vectors in
+  `test/blstool.c`.
+- Q-S10b-26: the S10b close docs scope. RULED (a) by the USER,
+  2026-12-02 (S10b): the S10b close edits `docs/PLAN.md` only, and the
+  Q-S10-55 (a) line also names S10b (`SPEC.md`, `STATUS.md`,
+  `VALIDATION.md` and `README.md` stay behind).
+- Q-S10b-27: the S10b close mutant set. RULED (a) by the USER,
+  2026-12-02 (S10b): the close mutant rows are the union of
+  `W/s10b/mutants-u2.py` to `mutants-u6.py` (no S10 close rows), with
+  each old string checked at count 1 against the current text and one
+  kill command.
