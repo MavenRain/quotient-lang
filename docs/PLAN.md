@@ -17,7 +17,19 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S10b DONE (2026-12-02): T1 part 3. `quotientd` (`node/`) has its
+Status: S11 DONE (2026-12-03): T3. `langc [--kit] report PROG` prints a
+compact single-line JSON law report from `src/front/json.c` and
+`src/front/json.h`, with its schema in `docs/REPORT-JSON.md`. Each
+report gives `keyspaces`, `footprints`, `ind`, `d_surface` (X21), static
+`laws` (L1 to L9), per-program `assumptions` (O1 to O3 via `core_reach`)
+and `shards` (X20: `touched`, `cross_shard_letter_count`,
+`cross_shard_letters` and `D`-graph `components`). `test/report/` holds
+9 golden JSON files, and `build/reporttool` checks JSON escaping, pair
+rows, laws, assumptions, shards, `--ind-render` and `--axioms-render`.
+The gate checks all 81 examples, 5 valid demo modules, the 9 goldens,
+the `docs/REPORT-JSON.md` example and the refusal and usage exit codes
+(`report rows: 310 checked`).
+S10b DONE (2026-12-02): T1 part 3. `quotientd` (`node/`) has its
 own C99 BLS12-381 minimal-pubkey-size PoP verifier (`node/bls12381.c`,
 `node/bls12381.h`: 32-bit Fp limbs, Fp2/Fp6/Fp12 tower, G1 and G2,
 optimal ate pairing, RFC 9380 SSWU hash-to-curve on `node/sha256.c`,
@@ -66,8 +78,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S11 (T3:
-the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20)).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S12 (A1:
+canonical forms and `langc fmt`).
 
 ## 1. Rulings
 
@@ -163,8 +175,8 @@ name: a program that uses it gets a refusal (section 7).
 | X17 | `reads`, `writes : Body -> Pfin Key`; frame law gives commute | sec 7 | (none) | KEEP: the core checker feature (section 5) | S5 |
 | X18 | `FinMap Key Val`, `canon`, `root`, inclusion proof, `Digest` | sec 12 | (none) | KEEP: binding is assumption O1; policy normal forms later (Q-R7 (a)). S8 DONE: the Store `FinMap` prelude HIT with the path generators `fmOver` and `fmComm`, and the lookup (Q-S8-1 (a)); the bridge `storeState` with the SIG_PROGRAM row `valZero` (Q-S8-2 (a)); `canon` on the generated `keyLe` (Q-S8-5 (a)), with `canonIsSorted`; `root` is a Merkle fold on a right spine over `canon` (Q-S8-3 (b), Q-S8-7 (a)), with `storeLeaf`, `nodeDigest` and `storeRoot`; the inclusion verifier `inclVerify` and the lemma `inclSound` (Q-S8-8 (b)); `nat_le_open` in eval.c (Q-S8-9 (a)); examples/finmap.lang, keyorder.lang, merkle.lang, incl-sound.lang | S8 |
 | X19 | `Valid r r'`, `compose` | sec 13 | (none) | KEEP: the T2 circuit emits `Valid`; `compose` uses L4 and O1 once. S8 DONE: the prelude defs `Valid r r'` (a `Trunc1` over two stores `s`, `s2` and a trace `t`, with `storeRoot s = r` and `storeRoot s2 = r'`) and `compose` (Q-S8-4 (a)); `langc check --json` of examples/valid.lang lists `rootInj` in `axioms`. The T2 circuit stays S17 | S8, S17 |
-| X20 | shards: `Trace (B1 + B2) ~ Trace B1 x Trace B2` | sec 11 | (none) | KEEP as a T3 report fact (cross-shard letter count), no type | S11 |
-| X21 | `D = (Body x Body) minus Ind`, the MEV surface | sec 14 | Summary | KEEP: T3 lists the `D` pairs. S6 DONE: front.c generates `D : Body -> Body -> Flag`, the negation of `ind` (Q-S6-7 (a)); T3 is S11 | S6, S11 |
+| X20 | shards: `Trace (B1 + B2) ~ Trace B1 x Trace B2` | sec 11 | (none) | KEEP as a T3 report fact (cross-shard letter count), no type. S11 DONE: `langc report` emits `shards` with `touched`, `cross_shard_letter_count`, `cross_shard_letters` and the `D` graph `components` (Q-S11-5 (a), Q-S11-20 (a) to Q-S11-23 (a)) | S11 |
+| X21 | `D = (Body x Body) minus Ind`, the MEV surface | sec 14 | Summary | KEEP: T3 lists the `D` pairs. S6 DONE: front.c generates `D : Body -> Body -> Flag`, the negation of `ind` (Q-S6-7 (a)); S11 DONE: `langc report` lists every non-`ind` pair in `d_surface` (`dep` as `always`, `ind-if` as `conditional`; Q-S11-2 (a), Q-S11-10 (a)) | S6, S11 |
 
 Design parameters that the rows use, each a base sort with decidable
 equality and no other operation unless a row gives one: `Asset`, `Owner`,
@@ -453,7 +465,9 @@ signature of REFUSE_SIG with the section 4 names (Q-S1-3 (a)). S2 adds
   (section 11). S17.
 - T3: JSON law report: the footprints, the `Ind` matrix and `D` (the MEV
   surface), each law discharged, the assumptions O1 to O3, the
-  cross-shard letter count (X20). `docs/REPORT-JSON.md`. S11.
+  cross-shard letter count (X20). `docs/REPORT-JSON.md`. S11 DONE:
+  `langc [--kit] report PROG` (`src/front/json.c`), the schema in
+  `docs/REPORT-JSON.md` and the goldens in `test/report/`.
 
 The step ABI of T1 (S9 u3 and u3b; the rulings Q-S9-1, Q-S9-2, Q-S9-7 to
 Q-S9-11, Q-S9-16, Q-S9-17 and Q-S9-21 to Q-S9-23):
@@ -616,7 +630,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S9 | T1 part 1: the Wasm step modules with their footprints; the notrap rows. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 6 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5307 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 0 failures). Mutants: 45 of 45 KILLED. |
 | S10 | T1 part 2: `quotientd`: the Wasm engine, SHA-256, the mempool, the query answers, N6 (`rejected malformed`, `rejected badWitness`); the demo E1 to E6. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 7 SHA-256 vectors, 18 quotientd rows, 8 quotientd query rows, 18 demo rows, 0 failures). Mutants: 50 of 50 KILLED (42 in the close run, 8 in a second run after a runner fix). |
 | S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 0 failures). Mutants: 12 of 12 KILLED. |
-| S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | |
+| S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 0 failures). Mutants: 18 of 18 KILLED. |
 | S12 | A1: canonical forms and `langc fmt`. | |
 | S13 | A2: `langc check --json`. | |
 | S14 | A4: `langc mcp`. | |
@@ -1258,9 +1272,10 @@ recommendation (a).
 - Q-S10-54: the SPEC.md text for S10. RULED (a) by the USER, 2026-11-29
   (S10): no SPEC.md edit at the S10 close.
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
-  S10 close (and S10b close, Q-S10b-26 (a)) edits docs/PLAN.md only.
-  SPEC.md, STATUS.md, VALIDATION.md and README.md are behind, for a
-  later docs slice.
+  S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a))
+  edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md and
+  README.md are behind, for a later docs slice (S11 u5 added
+  docs/REPORT-JSON.md).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1389,3 +1404,132 @@ recommendation (a).
   `W/s10b/mutants-u2.py` to `mutants-u6.py` (no S10 close rows), with
   each old string checked at count 1 against the current text and one
   kill command.
+- Q-S11-1: the T3 report source. RULED (a) by the USER, 2026-12-02 (S11
+  s1): a new CLI subcommand `langc [--kit] report PROG` in `src/main.c`
+  uses a new C99 module `src/front/json.c` (and `json.h`), and `langc
+  check --json` stays the same until S13 (A2).
+- Q-S11-2: the JSON schema. RULED (a) by the USER, 2026-12-02 (S11 s1):
+  a quotient-lang native T3 schema on the merge-lang `src/front/json.c`
+  builder and escape helpers, with the top-level keys `version`, `file`,
+  `keyspaces`, `footprints`, `ind`, `d_surface` (X21), `laws`,
+  `assumptions` and `shards` (X20), and no unused CRDT fields.
+- Q-S11-3: the schema document. RULED (a) by the USER, 2026-12-02 (S11
+  s1): `docs/REPORT-JSON.md` is a hand-written ASD-STE100 specification
+  of the v1 JSON schema, with a golden example that `test/gate.sh`
+  checks against live `langc report` output.
+- Q-S11-4: the law and assumption status. RULED (a) by the USER,
+  2026-12-02 (S11 s1): laws L1 to L9 have a per-program status, a
+  mechanism and symbol evidence, and assumptions O1 to O3 have a
+  per-program status (`used` from `core_reach` on `OP_AXIOM`) with their
+  symbols; Q-S11-12 (b) narrows this ruling, so the per-program status
+  applies to O1 to O3 only.
+- Q-S11-5: the X20 shards. RULED (a) by the USER, 2026-12-02 (S11 s1):
+  the shards come from the declared keyspaces and footprints with no new
+  `.lang` syntax: a body family whose reads and writes touch 2 or more
+  keyspaces is a cross-shard letter, and the connected components of the
+  `D` graph give the factorization `Trace B ~ Trace B1 x ... x Trace
+  Bk`.
+- Q-S11-6: the gate scope. RULED (a) by the USER, 2026-12-02 (S11 s1):
+  `test/gate.sh` runs `langc report` on all 81 passing examples and the
+  5 valid demo modules (`e1`, `e2`, `e3`, `e4`, `e6`), checks exit 0 and
+  valid JSON, cross-checks with `langc ind` and `langc check --json`,
+  and compares the golden files in `test/report/`.
+- Q-S11-7: the mutant form. RULED (a) by the USER, 2026-12-02 (S11 s1):
+  each code unit (u2 to u5) has its own mutant rows, and one close
+  script `W/s11/mutants-close.py` kills their union at the S11 close
+  (the S10b close form).
+- Q-S11-8: the refusal output. RULED (a) by the USER, 2026-12-02 (S11
+  s1): on a parse or type-check refusal, `langc report` writes the
+  normal diagnostic to stderr and exits 1, and a usage or IO error exits
+  2 (JSON error objects stay in S13 A2).
+- Q-S11-9: the JSON line form. RULED (a) by the USER, 2026-12-02 (S11
+  s2): `langc report` prints one compact JSON line and a newline, and
+  the goldens compare with `cmp`.
+- Q-S11-10: the d_surface rows. RULED (a) by the USER, 2026-12-02 (S11
+  s2): `d_surface` holds each non-`ind` pair: `dep` as kind `"always"`
+  (with `dep_space` in the ind row) and `ind-if` as kind `"conditional"`
+  (with the clauses in the ind row).
+- Q-S11-11: the json.c unit checks. RULED (a) by the USER, 2026-12-02
+  (S11 s2): the json.c unit checks extend `test/reporttool.c`, with no
+  new Makefile target.
+- Q-S11-12: the static laws. RULED (b) by the USER, 2026-12-02 (S11 s2):
+  L1 to L9 are always `"discharged"` with a fixed mechanism and fixed
+  kit-level evidence, and only O1 to O3 change per program (status,
+  `used` from `core_reach`, symbols); this narrows Q-S11-4 (a) for L1 to
+  L9, so its per-program status applies to O1 to O3 only.
+- Q-S11-13: the ind row form. RULED (a) by the USER, 2026-12-03 (S11
+  s3): an ind row is `{"a","b","verdict","dep_space","clauses"}`, a
+  clause is `{"lits":[{"left":OPD,"right":OPD}]}` (the OR of its
+  literals), and an operand is a field, a def or a nat.
+- Q-S11-14: the footprints entry form. RULED (a) by the USER, 2026-12-03
+  (S11 s3): a footprints entry is
+  `{"family":F,"reads":[KP],"writes":[KP]}`, where KP is
+  `{"space":S,"args":[T]}` and T is the text of a pattern argument.
+- Q-S11-15: the keyspaces entry form. RULED (a) by the USER, 2026-12-03
+  (S11 s3): a keyspaces entry is `{"name":S,"arity":N}`, with no args
+  field.
+- Q-S11-16: the ind render check. RULED (a) by the USER, 2026-12-03 (S11
+  s3): a `build/reporttool` mode reads one report line and prints the
+  ind rows in the `langc ind` text form, and `test/gate.sh` compares
+  them with the `test/ind/expect.txt` rows.
+- Q-S11-17: the static law evidence. RULED (a) by the USER, 2026-12-03
+  (S11 s6): the L1 to L9 evidence uses compact primary symbols: L1
+  `bagFold`/`agg`/`aggOp`, L2 `union*`/`Mempool`, L3 `step`/`ind`, L4
+  `evalAppend`, L5 `authTxEq`, L6 `nerodeRight`, L7 `Valid`/`compose`,
+  L8 `deltaSelf`/`balancedAdd`/`balancedNeg`, L9 `chainEval`.
+- Q-S11-18: the reached assumptions. RULED (a) by the USER, 2026-12-03
+  (S11 s6): the O1 and O3 symbols hold only the `OP_AXIOM` defs that
+  `core_reach` sees (the same as `langc check --json` on unused and
+  reflected), and O2 `used` is `seen[agg]` (true on agg and agg-bag,
+  false on qc and step-qc).
+- Q-S11-19: the axioms render check. RULED (a) by the USER, 2026-12-03
+  (S11 s6): `build/reporttool --axioms-render` (C99, as Q-S11-16)
+  renders the assumptions, and `test/gate.sh` cross-checks the report
+  and `check --json` on all 81 examples and 5 valid demos.
+- Q-S11-20: the shards keys. RULED (a) by the USER, 2026-12-03 (S11
+  s12): the report key `shards` has 4 keys: `touched` (`[{family,
+  spaces}]`), `cross_shard_letter_count`, `cross_shard_letters`
+  (`[family]`) and `components` (`[[family]]`); the shards are the
+  top-level `keyspaces`, with no copy.
+- Q-S11-21: the D graph edges. RULED (a) by the USER, 2026-12-03 (S11
+  s12): the `D` graph edges for `components` are the ind rows with
+  verdict `dep` or `ind-if` (the `d_surface` rows), and self rows add no
+  edge.
+- Q-S11-22: the shards order. RULED (a) by the USER, 2026-12-03 (S11
+  s12): families are in declaration order (the `footprints` order), and
+  components are in the order of their first family.
+- Q-S11-23: the shards families. RULED (a) by the USER, 2026-12-03 (S11
+  s12): `shards` holds the footprint families only (the Body summands),
+  and a family with empty reads and writes is a singleton component and
+  not a letter.
+- Q-S11-24: the u4 mutant rows. RULED (a) by the USER, 2026-12-03 (S11
+  s12): the u4 mutant rows are M8a (`>= 2` to `> 2`), M8b (count =
+  length + 1), M9a (the union skips `ind-if` rows) and M9b (the union
+  also takes `ind` rows).
+- Q-S11-25: the ind cross-check. RULED (a) by the USER, 2026-12-03 (S11
+  s15): the 81+5 ind cross-check is in the u4 shards loop: the same
+  report line goes through `reporttool --ind-render`, and its bytes must
+  be equal to live `langc ind PROG`.
+- Q-S11-26: the golden set. RULED (a) by the USER, 2026-12-03 (S11 s15):
+  the goldens in `test/report/` cover the parts that change between
+  programs: demo e1, ind-acct, ind-spaces, agg, qc, valid, incl-sound,
+  and 1 or 2 programs with cross-shard letters above 0.
+- Q-S11-27: the doc golden example. RULED (a) by the USER, 2026-12-03
+  (S11 s15): the `docs/REPORT-JSON.md` golden example is the demo e1
+  report line, the same bytes as `test/report/e1.json`.
+- Q-S11-28: the S11 close docs scope. RULED (a) by the USER, 2026-12-03
+  (S11 s18): the S11 close edits `docs/PLAN.md` only
+  (`docs/REPORT-JSON.md` is done in u5), and the Q-S10-55 (a) line also
+  names S11 (`SPEC.md`, `STATUS.md`, `VALIDATION.md` and `README.md`
+  stay behind for a later docs slice).
+- Q-S11-29: the S11 close mutant set. RULED (a) by the USER, 2026-12-03
+  (S11 s18): `W/s11/mutants-close.py` runs the 18-mutant union (u2 6, u3
+  4, u4 4, u5 4) with one kill command (`make -B build`,
+  `build/reporttool` and the 310-row `gate.sh` JSON report mini block),
+  with the 4 u3 sites at the current `json.c` lines (426, 461, 508, 543)
+  and a count-1 check of each site before any write.
+- Q-S11-30: the S11 close PLAN.md split. RULED (a) by the USER,
+  2026-12-03 (S11 s18): the S11 close edits `docs/PLAN.md` in 2 parts as
+  in S10b: part 1 before the gate (X20, X21, T3, the Q-S10-55 note and
+  these rows), and part 2 after the gate (Status, Next S12 and the S11
+  row counts from the close gate).

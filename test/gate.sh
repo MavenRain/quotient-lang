@@ -308,6 +308,233 @@ build/langc $(kit examples/kit.txt functions.lang) ind examples/functions.lang >
 indrows=$((indrows + 2))
 echo "ind rows: $indrows checked"
 
+# The JSON report (S11 u2 to u5, Q-S11-1 (a), Q-S11-6 (a), Q-S11-16 (a)).
+# Footprint examples (examples/ind-*.lang and test/ind/*.lang) cross-checked
+# against test/ind/expect.txt, followed by the u3 axioms, u4 shards, and u5
+# ind, golden, doc, refusal and IO checks.
+: >"$tmp/rep.txt"
+for prog in examples/ind-*.lang test/ind/*.lang; do
+  name=$(basename "$prog" .lang)
+  status=0
+  build/langc --kit report "$prog" >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  [ "$status" -eq 0 ] || { echo "FAIL report $name: want exit 0, got exit $status: $(head -n 1 "$tmp/err")"; fail=$((fail + 1)); }
+  lines=$(awk 'END {print NR}' "$tmp/rep.one")
+  [ "$lines" -eq 1 ] || { echo "FAIL report $name: want 1 line, got $lines"; fail=$((fail + 1)); }
+  rstatus=0
+  build/reporttool --ind-render <"$tmp/rep.one" >"$tmp/rep.ind" 2>"$tmp/err" || rstatus=$?
+  [ "$rstatus" -eq 0 ] || { echo "FAIL report render $name: want exit 0, got exit $rstatus: $(head -n 1 "$tmp/err")"; fail=$((fail + 1)); }
+  awk -v n="$name" '{print n " " $0}' "$tmp/rep.ind" >>"$tmp/rep.txt"
+done
+cmp -s "$tmp/rep.txt" test/ind/expect.txt || { echo "FAIL report ind cross-check: rendered ind rows differ from test/ind/expect.txt"; fail=$((fail + 1)); }
+reprows=$(awk 'END {print NR}' "$tmp/rep.txt")
+status=0
+build/langc $(kit test/check/kit.txt step-reads-witness.lang) report test/check/step-reads-witness.lang >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+case "$status:$(head -n 1 "$tmp/err")" in
+  "1:langc: REFUSE_WITNESS_READ: "*) ;;
+  *) echo "FAIL report step-reads-witness: want exit 1 and REFUSE_WITNESS_READ, got exit $status"; fail=$((fail + 1)) ;;
+esac
+if [ -s "$tmp/rep.one" ]; then
+  echo "FAIL report step-reads-witness: a refused program printed stdout"
+  fail=$((fail + 1))
+fi
+status=0
+build/langc report >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+[ "$status" -eq 2 ] && [ ! -s "$tmp/rep.one" ] || { echo "FAIL report usage no-prog: want exit 2 and empty stdout, got exit $status"; fail=$((fail + 1)); }
+status=0
+build/langc report examples/ind-spaces.lang extra >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+[ "$status" -eq 2 ] && [ ! -s "$tmp/rep.one" ] || { echo "FAIL report usage extra-arg: want exit 2 and empty stdout, got exit $status"; fail=$((fail + 1)); }
+reprows=$((reprows + 3))
+# The law and assumption rows (S11 u3, Q-S11-17 (a) to Q-S11-19 (a)). For each
+# of the 81 examples and the 5 valid demos, `langc report` must exit 0 and
+# print 1 line. `reporttool --axioms-render` must accept that line: the kernel
+# discharges the 9 laws L1 to L9, and O2 is open or not-used with no symbols.
+# Its output must be the bytes of `langc check PROG --json`. The 9 law files
+# bag, pfin, authtx, step-ok, eval-append, nerode, valid, value and chain must
+# pass.
+axrows=0
+axlaws=0
+for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples/demo/e3.lang examples/demo/e4.lang examples/demo/e6.lang; do
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) axkit=--kit ;;
+    *) axkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  axrows=$((axrows + 1))
+  status=0
+  build/langc $axkit report "$prog" >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  lines=$(awk 'END {print NR}' "$tmp/rep.one")
+  if [ "$status" -ne 0 ] || [ "$lines" -ne 1 ]; then
+    echo "FAIL report axioms $name: want exit 0 and 1 line, got exit $status and $lines lines: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  rstatus=0
+  build/reporttool --axioms-render <"$tmp/rep.one" >"$tmp/rep.ax" 2>"$tmp/err" || rstatus=$?
+  if [ "$rstatus" -ne 0 ]; then
+    echo "FAIL report axioms render $name: want exit 0, got exit $rstatus: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $axkit check "$prog" --json >"$tmp/rep.chk" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || ! cmp -s "$tmp/rep.ax" "$tmp/rep.chk"; then
+    echo "FAIL report axioms $name: want check --json to exit 0 and to print the --axioms-render bytes, got exit $status"
+    fail=$((fail + 1))
+    continue
+  fi
+  case "$name" in
+    bag.lang | pfin.lang | authtx.lang | step-ok.lang | eval-append.lang | nerode.lang | valid.lang | value.lang | chain.lang) axlaws=$((axlaws + 1)) ;;
+  esac
+done
+[ "$axlaws" -eq 9 ] || { echo "FAIL report axioms law files: want 9 law files to pass, got $axlaws"; fail=$((fail + 1)); }
+# The assumption rows of 7 programs (S11 u3, Q-S11-18 (a)). O2 is open when the
+# program has the agg definition, and it is used only when a program
+# definition reaches agg. O1 and O3 are assumed only when a program definition
+# reaches their symbols.
+while read -r prog axwant; do
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) axkit=--kit ;;
+    *) axkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  axrows=$((axrows + 1))
+  status=0
+  build/langc $axkit report "$prog" </dev/null >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || ! rg -q -F -e "$axwant" "$tmp/rep.one"; then
+    echo "FAIL report assumption $name: want exit 0 and $axwant, got exit $status"
+    fail=$((fail + 1))
+  fi
+done <<'AXROWS'
+examples/agg.lang {"id":"O2","status":"open","used":true,"symbols":[]}
+examples/agg-bag.lang {"id":"O2","status":"open","used":true,"symbols":[]}
+examples/qc.lang {"id":"O2","status":"open","used":false,"symbols":[]}
+examples/step-qc.lang {"id":"O2","status":"open","used":false,"symbols":[]}
+examples/valid.lang {"id":"O1","status":"assumed","used":true,"symbols":["rootInj"]}
+examples/demo/e4.lang {"id":"O1","status":"assumed","used":true,"symbols":["rootInj"]}
+examples/incl-sound.lang {"id":"O3","status":"assumed","used":true,
+AXROWS
+reprows=$((reprows + axrows + 1))
+# The shard decomposition, cross-shard letters and full ind cross-check
+# (S11 u4 to u5, Q-S11-20 (a) to Q-S11-25 (a)). For each of the 81 examples
+# and the 5 valid demos, `reporttool --shards-check` must accept the report
+# line and `reporttool --ind-render` must equal live `langc ind`. Four
+# programs must also match their exact "shards" object.
+shrows=0
+indrows=0
+for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples/demo/e3.lang examples/demo/e4.lang examples/demo/e6.lang; do
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) shkit=--kit ;;
+    *) shkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  shrows=$((shrows + 1))
+  indrows=$((indrows + 1))
+  status=0
+  build/langc $shkit report "$prog" >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  lines=$(awk 'END {print NR}' "$tmp/rep.one")
+  if [ "$status" -ne 0 ] || [ "$lines" -ne 1 ]; then
+    echo "FAIL report shards $name: want exit 0 and 1 line, got exit $status and $lines lines: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  rstatus=0
+  build/reporttool --shards-check <"$tmp/rep.one" 2>"$tmp/err" || rstatus=$?
+  if [ "$rstatus" -ne 0 ]; then
+    echo "FAIL report shards check $name: want exit 0, got exit $rstatus: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+  fi
+  rstatus=0
+  build/reporttool --ind-render <"$tmp/rep.one" >"$tmp/rep.ind" 2>"$tmp/err" || rstatus=$?
+  if [ "$rstatus" -ne 0 ]; then
+    echo "FAIL report ind render $name: want exit 0, got exit $rstatus: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $shkit ind "$prog" >"$tmp/rep.lind" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || ! cmp -s "$tmp/rep.ind" "$tmp/rep.lind"; then
+    echo "FAIL report ind live $name: want langc ind exit 0 and bytes equal to --ind-render, got exit $status"
+    fail=$((fail + 1))
+  fi
+done
+while read -r prog shwant; do
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) shkit=--kit ;;
+    *) shkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  shrows=$((shrows + 1))
+  status=0
+  build/langc $shkit report "$prog" </dev/null >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || ! rg -q -F -e "$shwant" "$tmp/rep.one"; then
+    echo "FAIL report shards exact $name: want exit 0 and $shwant, got exit $status"
+    fail=$((fail + 1))
+  fi
+done <<'SHROWS'
+examples/ind-spaces.lang "shards":{"touched":[{"family":"Pay","spaces":["Bal"]},{"family":"Cast","spaces":["Vote"]}],"cross_shard_letter_count":0,"cross_shard_letters":[],"components":[["Pay"],["Cast"]]}
+examples/ind-acct.lang "shards":{"touched":[{"family":"Pay","spaces":["Bal","Total"]}],"cross_shard_letter_count":1,"cross_shard_letters":["Pay"],"components":[["Pay"]]}
+examples/demo/e1.lang "shards":{"touched":[{"family":"Mint","spaces":["Utxo"]},{"family":"Spend","spaces":["Utxo"]}],"cross_shard_letter_count":0,"cross_shard_letters":[],"components":[["Mint","Spend"]]}
+examples/agg.lang "shards":{"touched":[],"cross_shard_letter_count":0,"cross_shard_letters":[],"components":[]}
+SHROWS
+# Curated golden reports, doc golden example, demo/e5 refusal, and missing
+# file IO error (S11 u5, Q-S11-26 (a), Q-S11-27 (a)).
+u5rows=0
+grows=0
+gfiles=0
+for gf in test/report/*.json; do
+  if [ -f "$gf" ]; then gfiles=$((gfiles + 1)); fi
+done
+while read -r prog; do
+  [ -n "$prog" ] || continue
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) gkit=--kit ;;
+    *) gkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  base=$(basename "$prog" .lang)
+  gold="test/report/$base.json"
+  grows=$((grows + 1))
+  u5rows=$((u5rows + 1))
+  status=0
+  build/langc $gkit report "$prog" </dev/null >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+  lines=$(awk 'END {print NR}' "$tmp/rep.one")
+  if [ "$status" -ne 0 ] || [ "$lines" -ne 1 ] || [ ! -f "$gold" ] || ! cmp -s "$tmp/rep.one" "$gold"; then
+    echo "FAIL report golden $base: want exit 0, 1 line and exact match with $gold, got exit $status and $lines lines"
+    fail=$((fail + 1))
+  fi
+done <test/report/list.txt
+if [ "$grows" -eq 0 ] || [ "$grows" -ne "$gfiles" ]; then
+  echo "FAIL report goldens count: list has $grows rows, test/report has $gfiles json files"
+  fail=$((fail + 1))
+fi
+dstatus=0
+awk '/^```json$/ { o++; f = 1; next } f && /^```$/ { c++; f = 0; next } f { print } END { if (o != 1 || c != 1) exit 2 }' docs/REPORT-JSON.md >"$tmp/rep.doc" || dstatus=$?
+dlines=$(awk 'END {print NR}' "$tmp/rep.doc")
+status=0
+build/langc --kit report examples/demo/e1.lang >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+if [ "$dstatus" -ne 0 ] || [ "$dlines" -ne 1 ] || [ "$status" -ne 0 ] || ! cmp -s "$tmp/rep.doc" test/report/e1.json || ! cmp -s "$tmp/rep.doc" "$tmp/rep.one"; then
+  echo "FAIL report doc golden: want 1 json fence line equal to test/report/e1.json and live e1, got awk $dstatus lines $dlines e1 $status"
+  fail=$((fail + 1))
+fi
+u5rows=$((u5rows + 1))
+status=0
+build/langc --kit report examples/demo/e5.lang >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+case "$status:$(head -n 1 "$tmp/err")" in
+  "1:langc: REFUSE_BAG_NONCOMM: "*) ;;
+  *) echo "FAIL report demo/e5: want exit 1 and REFUSE_BAG_NONCOMM, got exit $status: $(head -n 1 "$tmp/err")"; fail=$((fail + 1)) ;;
+esac
+if [ -s "$tmp/rep.one" ]; then
+  echo "FAIL report demo/e5: a refused program printed stdout"
+  fail=$((fail + 1))
+fi
+u5rows=$((u5rows + 1))
+status=0
+build/langc report test/report/nosuch.lang >"$tmp/rep.one" 2>"$tmp/err" || status=$?
+[ "$status" -eq 2 ] && [ ! -s "$tmp/rep.one" ] || { echo "FAIL report missing file: want exit 2 and empty stdout, got exit $status"; fail=$((fail + 1)); }
+u5rows=$((u5rows + 1))
+reprows=$((reprows + shrows + indrows + u5rows))
+echo "report rows: $reprows checked"
+
 # The IR lowerings (S3): `langc
 # --kit check` must accept each file and `langc --kit ir` must exit 0. The
 # IR text of natops.lang and of block.lang (S3) and of step.lang (S9: the

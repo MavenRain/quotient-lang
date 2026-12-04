@@ -1,0 +1,9 @@
+examples/demo/e1.lang
+examples/ind-acct.lang
+examples/ind-spaces.lang
+examples/agg.lang
+examples/qc.lang
+examples/valid.lang
+examples/incl-sound.lang
+examples/step-auth.lang
+examples/step-ok.lang

@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "front/check.h"
+#include "front/json.h"
 
 #define IR_PRINT_DEPTH_MAX 4000u
 
@@ -1744,31 +1745,6 @@ int lower_program(Machine *m, IrProgram *prog) {
   }
   prog->func_count = n;
   return 1;
-}
-
-/* Returns 1 when the Ind operands X and Y are the same operand. */
-static int ind_operand_same(const IndOperand *x, const IndOperand *y) {
-  if (x->kind != y->kind) return 0;
-  if (x->name == NULL || y->name == NULL) return x->name == y->name && x->nat == y->nat;
-  return strcmp(x->name, y->name) == 0;
-}
-
-/* Returns 1 when the clauses X and Y have the same literals in the same order. */
-static int ind_clause_same(const IndClause *x, const IndClause *y) {
-  if (x->lit_count != y->lit_count) return 0;
-  for (uint32_t l = 0; l < x->lit_count; l++) {
-    if (!ind_operand_same(&x->lits[l].left, &y->lits[l].left)) return 0;
-    if (!ind_operand_same(&x->lits[l].right, &y->lits[l].right)) return 0;
-  }
-  return 1;
-}
-
-/* Returns 1 when clause C of ROW is equal to an earlier clause of ROW. */
-int ind_clause_seen(const IndRow *row, uint32_t c) {
-  for (uint32_t e = 0; e < c; e++) {
-    if (ind_clause_same(&row->clauses[e], &row->clauses[c])) return 1;
-  }
-  return 0;
 }
 
 /* The section quotient.footprint (S9 u4; the layout: Q-S9-25 (a), the
