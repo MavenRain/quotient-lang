@@ -1,0 +1,5 @@
+def Val : Type 0 := Size
+keyspace Bal : Size -> Key
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+family Tag : Trace -> Type 0 := mkTag : Tag (traceOne pay0)

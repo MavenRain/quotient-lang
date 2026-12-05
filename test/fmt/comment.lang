@@ -1,0 +1,7 @@
+-- top comment above first decl
+def a : Size := sz0
+-- above second decl
+def b : Size :=
+  -- inside second decl
+  szS a
+-- trailing comment

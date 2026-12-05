@@ -17,7 +17,17 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S11 DONE (2026-12-03): T3. `langc [--kit] report PROG` prints a
+Status: S12 DONE (2026-12-05): A1. `langc [--kit] fmt PROG [--check]`
+prints checked programs to stdout from `src/front/fmt.c` and
+`src/front/fmt.h` (exit 0 when written or canonical under `--check`, 1
+when non-canonical under `--check` with no output, 2 on refusal). Full
+unshadowed global applications print as `c ++ d`, `[t]`, `[[t]]` and `a
+<| t`, steps print in the read, decide, write layout, and comments stay
+at column 0 above their decl. `test/fmt/` holds 12 golden pairs,
+`refused.txt` and `.bad` fixtures, and `build/fmttool` runs 13 checks.
+The gate fmt block checks 86 examples and demos, 218 evals, 12 goldens
+and 9 refusals.
+S11 DONE (2026-12-03): T3. `langc [--kit] report PROG` prints a
 compact single-line JSON law report from `src/front/json.c` and
 `src/front/json.h`, with its schema in `docs/REPORT-JSON.md`. Each
 report gives `keyspaces`, `footprints`, `ind`, `d_surface` (X21), static
@@ -78,8 +88,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S12 (A1:
-canonical forms and `langc fmt`).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S13 (A2:
+`langc check --json`).
 
 ## 1. Rulings
 
@@ -162,7 +172,7 @@ name: a program that uses it gets a refusal (section 7).
 | X4 | (absorption path) | sec 6 note | CTT realisation ("absorption of invalid or no-op transactions") | DROP, refused: "invalid" depends on the state, so it is no path on histories; replay counts. S6 DONE: `REFUSE_NOT_IN_DESIGN` (the S1 code; design-x4.lang) | S6 |
 | X5 | `eval` = `[[ ]] : Trace -> Eff`, `Eff`, `;`, `just` | secs 7, 8 | Semantic domain (eval); Operations (eval factors) | KEEP: `nothing` is the abort value. S6 DONE: `traceEval` is `traceFold` into `Eff` (unit `just`, op `effSeq`, the swap case `commute`), after the set lemmas for `Eff` and `Trace` (Q-S6-26 (a), Q-S6-28 (a)); examples/eval.lang | S5, S6 |
 | X6 | `Blockchain = Im [[ ]]` | secs 9, 13 | Semantic domain (List Tx / ~) | CORRECT: `List Tx / ~` = `Im eval`, built by image factorization with no decision procedure; a function out of `Blockchain` factors through `eval`. S6 DONE: `Blockchain` is the Sigma of `f : Eff` and the truncated fiber of `traceEval` over `f`, with `chainOf`, `chainEval` (the first projection) and `chainAppend` (Q-S6-4 (a)); examples/chain.lang | S6 |
-| X7 | `++`, `[t]` (monoid on `Trace` and `Blockchain`) | sec 8 | Operations | KEEP: one spelling for append, `c ++ [t]` (Q-R4 (a)). S6 DONE: `traceAppend`, `traceOne` and the parser sugar: `a <| t` is `traceCons`, `c ++ d` is the append of the type of `c`, `[t]` is `traceOne` and `[[t]]` is `traceEval` (Q-S6-5 (a), Q-S6-9 (a)); examples/sugar.lang, 10 parse refusals | S6 |
+| X7 | `++`, `[t]` (monoid on `Trace` and `Blockchain`) | sec 8 | Operations | KEEP: one spelling for append, `c ++ [t]` (Q-R4 (a)). S6 DONE: `traceAppend`, `traceOne` and the parser sugar: `a <| t` is `traceCons`, `c ++ d` is the append of the type of `c`, `[t]` is `traceOne` and `[[t]]` is `traceEval` (Q-S6-5 (a), Q-S6-9 (a)); examples/sugar.lang, 10 parse refusals. S12 DONE: `langc fmt` prints `traceAppend c d` and the Blockchain append as `c ++ d`, `traceOne t` as `[t]`, `traceEval t` as `[[t]]` and `traceCons a t` as `a <| t`, for full applications of the unshadowed global names only (Q-S12-3 (a)) | S6, S12 |
 | X8 | `Ledger = Trace / ~N`, `apply`, `query`, `[[ ]]N` | sec 9 | (none) | KEEP: node state; a right congruence is enough. S7 DONE: `~N` is evaluation at a start state: `nerode s0 t u` is a path in `Maybe State` from `traceEval t s0` to `traceEval u s0` (Q-S7-1 (a)). front.c generates `Ledger s0` as a set quotient HIT with `ledgerIn`, `ledgerGlue` on a `nerode` path, `ledgerSquash` and `ledgerFold` into a set (Q-S7-2 (a)). `apply s0 l b` adds `b` at the end of each trace (the glue case uses `nerodeRight`); `ledgerEval` runs a ledger at `s0`; `query` reads a value of a set `A` from the result state through `State -> A` and gives `Maybe A` (Q-S7-3 (a)); the sugar `[[l]]N s` is `ledgerEval s l` (Q-S7-5 (a), Q-S7-9 (a)); examples/ledger.lang, ledger-glue-type.lang, ledger-fold-noglue.lang, sugar-bracket-n.lang | S7 |
 | X9 | `<=` (prefix), `Compatible` | sec 10 | Consensus ("agreement = path equality") | CORRECT: agreement is `Compatible` (a common extension); decidable on `Trace` through the Foata normal form. S7 DONE: the kernel defs `prefix` and `Compatible` (Q-S7-4 (a)), the sugar `t <= u` for `prefix t u` (Q-S7-6 (a)), and `traceAppendEps`, `prefixRefl` and `compatibleOfPrefix` (Q-S7-10 (a)). front.c generates the decider on `List Body`: `bodyEq` and `bodyEqSound` on the key-eq prelude, only when each field of each footprint family is a key argument form (Q-S7-7 (a), Q-S7-11 (a), Q-S7-12 (a)); `foataPeel`, `foata` and `foataEq`, with each Foata step compared as a bag (Q-S7-13 (a)); `traceResidual`, `traceLe` and `compatible` (Q-S7-14 (a)). The decider runs in eval and Wasm; its soundness proof is OPEN for a later slice (Q-S7-4 (a)); examples/prefix.lang, examples/body-eq.lang, examples/foata.lang, prefix-wrong-k.lang, body-eq-seal.lang, sugar-le-chain.lang | S7 |
 | X10 | (`GenConsensus`, `CanonicalChain`, run colimit) | sec 10 | Consensus (CanonicalChain) | DROP, refused: no finite value; `Forks` and `~cons` have no definition. SPEC text only. S6 DONE: `REFUSE_NOT_IN_DESIGN` (the S1 code; canonical-chain.lang) | S6 |
@@ -291,8 +301,10 @@ The canonical step has three phases: read (each `get` names a `reads`
 pattern), decide (pure code over the body and the read values; `nothing`
 only here), write (each `set` names a `writes` pattern). There is no `get`
 after a `set`. A step in this form satisfies the frame law by its shape.
-`langc fmt` prints this form (A1). Refusals: `REFUSE_FOOTPRINT_READ`,
-`REFUSE_FOOTPRINT_WRITE`, `REFUSE_FOOTPRINT_PHASE` (section 7).
+`langc fmt` prints this form (A1; S12 DONE: fmt prints each checked step
+in the read, decide, write layout and does not reorder it, Q-S12-3 (a)).
+Refusals: `REFUSE_FOOTPRINT_READ`, `REFUSE_FOOTPRINT_WRITE`,
+`REFUSE_FOOTPRINT_PHASE` (section 7).
 
 ### 5.3 Ind and commute
 
@@ -578,7 +590,7 @@ row_count: uleb
 
 | Item | Request words | Plan |
 |---|---|---|
-| A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 |
+| A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 DONE: `langc [--kit] fmt PROG [--check]` (`src/front/fmt.c`, `fmt.h`), stdout only, exit 0, 1 or 2; comments at column 0 above the decl; the sugar spellings win; goldens and `refused.txt` in `test/fmt/`, `test/fmttool.c` and the gate fmt block (Q-S12-1 (a) to Q-S12-4 (a)) |
 | A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 |
 | A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 |
 | A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 |
@@ -631,7 +643,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S10 | T1 part 2: `quotientd`: the Wasm engine, SHA-256, the mempool, the query answers, N6 (`rejected malformed`, `rejected badWitness`); the demo E1 to E6. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 7 SHA-256 vectors, 18 quotientd rows, 8 quotientd query rows, 18 demo rows, 0 failures). Mutants: 50 of 50 KILLED (42 in the close run, 8 in a second run after a runner fix). |
 | S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 0 failures). Mutants: 12 of 12 KILLED. |
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 0 failures). Mutants: 18 of 18 KILLED. |
-| S12 | A1: canonical forms and `langc fmt`. | |
+| S12 | A1: canonical forms and `langc fmt`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 0 failures). Mutants: 6 of 6 KILLED. |
 | S13 | A2: `langc check --json`. | |
 | S14 | A4: `langc mcp`. | |
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | |
@@ -1272,10 +1284,10 @@ recommendation (a).
 - Q-S10-54: the SPEC.md text for S10. RULED (a) by the USER, 2026-11-29
   (S10): no SPEC.md edit at the S10 close.
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
-  S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a))
-  edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md and
-  README.md are behind, for a later docs slice (S11 u5 added
-  docs/REPORT-JSON.md).
+  S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a);
+  S12 close, Q-S12-5 (a)) edits docs/PLAN.md only. SPEC.md, STATUS.md,
+  VALIDATION.md and README.md are behind, for a later docs slice (S11
+  u5 added docs/REPORT-JSON.md).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1533,3 +1545,42 @@ recommendation (a).
   in S10b: part 1 before the gate (X20, X21, T3, the Q-S10-55 note and
   these rows), and part 2 after the gate (Status, Next S12 and the S11
   row counts from the close gate).
+- Q-S12-0: the S12 base. RULED (a) by the USER, 2026-12-04 (S12 s1):
+  accept commit 893e91b (tree 4d43b900) as the S11 base; S12 u1 gates it
+  again first.
+- Q-S12-1: the fmt CLI. RULED (a) by the USER, 2026-12-04 (S12 s1):
+  `langc [--kit] fmt PROG [--check]` writes to stdout only, never in
+  place; exit 0 when the text is written (or PROG is canonical under
+  `--check`), 1 when PROG is not canonical under `--check` (no output),
+  2 on a refusal (parse or check failure, IO).
+- Q-S12-2: the printer. RULED (a) by the USER, 2026-12-04 (S12 s1): an
+  AST printer in new `src/front/fmt.c` and `fmt.h`; fmt parses and
+  checks PROG and refuses what `langc check` refuses; each comment stays
+  as written on its own line at column 0, and a comment in a decl or
+  after code on its line moves above that decl.
+- Q-S12-3: the canonical rewrites. RULED (a) by the USER, 2026-12-04
+  (S12 s1): the sugar wins: `traceAppend c d` and the Blockchain append
+  to `c ++ d`, `traceOne t` to `[t]`, `traceEval t` to `[[t]]` and
+  `traceCons a t` to `a <| t`, for full applications of the global names
+  only (a partial application or a shadowed name stays); fmt does not
+  reorder a step and prints it in the read, decide, write layout.
+- Q-S12-4: the gate and the repo files. RULED (a) by the USER,
+  2026-12-04 (S12 s1): the examples and the demos stay as written; the
+  gate fmt block sends each checked file through fmt into `build/fmt/`,
+  checks that `fmt --check` on the output is exit 0 and that check, eval
+  and report on the output equal the original; `test/fmt/refused.txt`,
+  the goldens in `test/fmt/` and the C tool `test/fmttool.c`.
+- Q-S12-5: the S12 close docs scope. RULED (a) by the USER, 2026-12-04
+  (S12 s13): the S12 close edits `docs/PLAN.md` only, and the Q-S10-55
+  (a) line also names S12 (`SPEC.md`, `STATUS.md`, `VALIDATION.md` and
+  `README.md` stay behind for a later docs slice; no new `docs/FMT.md`).
+- Q-S12-6: the S12 close mutant set. RULED (a) by the USER, 2026-12-04
+  (S12 s13): `W/s12/mutants-close.py` runs the 6 u5 mutants (4 in
+  `fmt.c`, 2 in `main.c`) again in an isolated copy of the repo after
+  the close gate, only when the gate is EXIT 0 with 0 failures and the
+  same counts.
+- Q-S12-7: the S12 close PLAN.md split. RULED (a) by the USER,
+  2026-12-04 (S12 s13): the S12 close edits `docs/PLAN.md` in 2 parts as
+  in S10b and S11: part 1 before the gate (X7, section 5.2, A1, the
+  Q-S10-55 note and these rows), and part 2 after the gate (Status, Next
+  S13 and the S12 row counts from the close gate).

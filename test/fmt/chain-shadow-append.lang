@@ -1,0 +1,10 @@
+def Val : Type 0 := Size
+keyspace Bal : Size -> Key
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+def tA : Trace := traceOne pay0
+def cA : Blockchain := chainOf tA
+def fChainShadowSize : Size -> Blockchain := fun (traceAppend : Size) => chainAppend cA cA
+def fChainShadowFn : (Blockchain -> Blockchain -> Blockchain) -> Blockchain := fun (traceAppend : Blockchain -> Blockchain -> Blockchain) => chainAppend cA cA
+def fChainShadowSelf : (Blockchain -> Blockchain -> Blockchain) -> Blockchain := fun (chainAppend : Blockchain -> Blockchain -> Blockchain) => chainAppend cA cA
+def fChainFree : Blockchain := chainAppend cA cA

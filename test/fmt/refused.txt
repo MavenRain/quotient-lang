@@ -1,0 +1,7 @@
+--kit test/parse/bad-char.lang
+--kit test/parse/no-body.lang
+- test/parse/type-no-level.lang
+- test/fmt/ctor-result.bad
+- test/fmt/eval-in-one.bad
+- examples/demo/e5.lang
+--kit examples/demo/e5.lang

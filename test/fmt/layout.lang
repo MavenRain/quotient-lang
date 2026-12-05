@@ -1,0 +1,8 @@
+def Val : Type 0 := Size
+keyspace Bal : Size -> Key
+keyspace Cfg : Size -> Size -> Key
+def lim : Size := szS sz0
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from), Bal(b.to), Cfg(b.to, lim)] writes [Bal(b.to), Cfg(b.to, lim)]
+family Mint := mint (dst : Size) footprint b reads [Bal(b.dst), Cfg(b.dst, lim)] writes [Bal(b.dst)]
+step Pay p := [get x := Bal(p.from), get z := Cfg(p.to, lim), let y := x, let w := z, set Bal(p.to) := y, set Cfg(p.to, lim) := w]
+step Mint q := [get v := Bal(q.dst), let a := v, get c := Cfg(q.dst, lim), set Bal(q.dst) := a]

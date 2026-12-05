@@ -1,13 +1,16 @@
 /* The langc command line. SHARED by the tcc kits.
-   Exit 0: ok. Exit 1: the program is refused. Exit 2: usage or IO. */
+   Exit 0: ok. Exit 1: the program is refused. Exit 2: usage or IO.
+   fmt (Q-S12-1): exit 1 = not canonical under --check, exit 2 = refused. */
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "front/check.h"
+#include "front/fmt.h"
 #include "front/front.h"
 #include "front/json.h"
 #include "front/lower.h"
+#include "front/parser.h"
 #include "target.h"
 
 #define ARENA_LIMIT_BYTES ((size_t)1 << 30)
@@ -21,6 +24,7 @@ typedef enum {
   CMD_IND,
   CMD_FOOTPRINT,
   CMD_REPORT,
+  CMD_FMT,
 } Command;
 
 typedef struct {
@@ -33,6 +37,7 @@ typedef struct {
   int runtime;
   int json;
   CheckMode mode; /* orbit-lang S3: --kit selects the kit mode */
+  int fmt_check; /* S12 u2c: fmt --check */
 } Options;
 
 static const struct {
@@ -47,6 +52,7 @@ static const struct {
   {"ind", CMD_IND},
   {"footprint", CMD_FOOTPRINT},
   {"report", CMD_REPORT},
+  {"fmt", CMD_FMT},
 };
 
 static int usage(FILE *err) {
@@ -57,6 +63,7 @@ static int usage(FILE *err) {
         "       langc [--kit] build PROG -o OUT [--runtime]\n"
         "       langc [--kit] ind PROG\n"
         "       langc [--kit] report PROG\n"
+        "       langc [--kit] fmt PROG [--check]\n"
         "       langc footprint MODULE.wasm\n"
         "--kit: the kit mode, the trusted test scope of the kit gate\n", err);
   return 2;
@@ -105,6 +112,9 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       opt->json = argc == 3;
       return argc == 3 || (argc == 4 && strcmp(argv[3], "--text") == 0) ? 1
         : diag_fail(diag, "USAGE", NULL, "abi takes only --text after the program");
+    case CMD_FMT:
+      opt->fmt_check = argc == 4 && strcmp(argv[3], "--check") == 0;
+      return argc == 3 || opt->fmt_check ? 1 : diag_fail(diag, "USAGE", NULL, "fmt takes only --check after the program");
     case CMD_EVAL:
       if (argc < 4) return diag_fail(diag, "USAGE", NULL, "eval needs a definition name");
       opt->entry = argv[3];
@@ -153,6 +163,7 @@ static int run_target(const Options *opt, const DeclList *decls, Machine *machin
     case CMD_IND:
     case CMD_FOOTPRINT:
     case CMD_REPORT:
+    case CMD_FMT:
       break;
   }
   out = fopen(opt->out_path, "wb");
@@ -535,8 +546,39 @@ static int report_print(const Machine *m, const DeclList *decls, const char *fil
   return 0;
 }
 
+/* langc fmt (S12 u2c, rulings Q-S12-1 and Q-S12-2): loads and checks the
+   program first, then lexes and parses the program source alone and prints
+   its canonical text. A refused program is exit 2. With --check it prints
+   nothing: exit 0 when the file is canonical, else exit 1. */
+static int run_fmt(const Options *opt, Arena *arena, Diag *diag) {
+  char *text = NULL;
+  size_t len = 0;
+  if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
+  DeclList loaded;
+  Machine machine;
+  if (!front_load(arena, opt->prog_path, text, len, &loaded, diag)
+      || !check_program(arena, &loaded, &machine, diag, opt->mode)) return 2;
+  TokenList toks;
+  DeclList decls = {NULL, 0, 0};
+  if (!lex_source(arena, opt->prog_path, text, len, &toks, diag)
+      || !parse_source(arena, opt->prog_path, ORIGIN_PROGRAM, &toks, &decls, diag)) return 2;
+  FmtText out;
+  fmt_text_init(&out, arena);
+  if (!fmt_program(&out, decls.items, decls.count, &toks))
+    return diag_fail(diag, "OOM", NULL, "no memory for the canonical text of %s", opt->prog_path) + 2;
+  if (!fmt_validate(&out, opt->prog_path, diag)) return 2;
+  if (opt->fmt_check) return out.len != len || (len != 0 && memcmp(out.data, text, len) != 0);
+  if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
+    return diag_fail(diag, "IO", NULL, "cannot handle fmt write errors") + 2;
+  size_t written = out.len == 0 ? 0 : fwrite(out.data, 1, out.len, stdout);
+  if (written != out.len || fflush(stdout) != 0)
+    return diag_fail(diag, "IO", NULL, "cannot write the canonical text") + 2;
+  return 0;
+}
+
 static int run(const Options *opt, Arena *arena, Diag *diag) {
   if (opt->command == CMD_FOOTPRINT) return footprint_command(opt->prog_path, arena, diag);
+  if (opt->command == CMD_FMT) return run_fmt(opt, arena, diag);
   char *text = NULL;
   size_t len = 0;
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
@@ -561,6 +603,7 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
     case CMD_ABI:
     case CMD_BUILD:
     case CMD_FOOTPRINT:
+    case CMD_FMT:
       break;
   }
   return run_target(opt, &decls, &machine, diag);
@@ -580,6 +623,7 @@ int main(int argc, char **argv) {
   arena_init(&arena, ARENA_LIMIT_BYTES);
   int status = run(&opt, &arena, &diag);
   arena_release(&arena);
-  if (status != 0) diag_print(&diag, stderr);
+  /* fmt --check gives exit 1 with no diag (Q-S12-1). */
+  if (status != 0 && (opt.command != CMD_FMT || diag.set)) diag_print(&diag, stderr);
   return status;
 }

@@ -1,0 +1,23 @@
+def Val : Type 0 := Size
+
+keyspace Bal : Size -> Key
+
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+
+def fLocalOne : (Body -> Trace) -> Body -> Trace :=
+  fun (traceOne : Body -> Trace) (a : Body) => traceOne a
+
+def fLocalBare : (Body -> Trace) -> Body -> Trace := fun traceOne a => traceOne a
+
+def fLocalEval : (Trace -> Eff) -> Trace -> Eff :=
+  fun (traceEval : Trace -> Eff) (t : Trace) => traceEval t
+
+def fLocalCons : (Body -> Trace -> Trace) -> Body -> Trace -> Trace :=
+  fun (traceCons : Body -> Trace -> Trace) (a : Body) (t : Trace) => traceCons a t
+
+def fLocalType : Path Trace [pay0] [pay0] -> Path Trace [pay0] [pay0] :=
+  fun (traceOne : Path Trace [pay0] [pay0]) => traceOne
+
+def fAfterLocal : Trace := [pay0]

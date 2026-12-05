@@ -939,6 +939,12 @@ static int parse_decl(Parser *p, Decl *d) {
   return fail_at(p, tok, "'def', 'axiom', 'family', 'cofamily', 'state', 'sealed', 'law', 'keyspace' or 'step'");
 }
 
+static int comment_end_line(const Parser *p) {
+  int line = p->toks[p->pos - 1].line;
+  /* A comment on a shared line comes after the next declaration begins. */
+  return !at(p, TOK_EOF) && cur(p)->line == line ? line - 1 : line;
+}
+
 int parse_source(Arena *arena, const char *source, Origin origin, const TokenList *toks, DeclList *list, Diag *diag) {
   Parser p = {
     .toks = toks->items, .count = toks->count, .pos = 0, .arena = arena, .diag = diag,
@@ -951,10 +957,12 @@ int parse_source(Arena *arena, const char *source, Origin origin, const TokenLis
     size_t first = count;
     items = grow(&p, items, count, &cap, sizeof *items);
     if (items == NULL || !parse_decl(&p, &items[count])) return 0;
+    items[count].comment_end_line = comment_end_line(&p);
     count++;
     while (at_and(&p, &items[first])) {
       items = grow(&p, items, count, &cap, sizeof *items);
       if (items == NULL || !parse_and(&p, &items[count])) return 0;
+      items[count].comment_end_line = comment_end_line(&p);
       count++;
     }
     for (size_t k = first; k < count; k++) {

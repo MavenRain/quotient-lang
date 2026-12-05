@@ -1322,6 +1322,153 @@ echo "quotientd demo rows: $demorows checked"
 got=$(node test/run-wasm.mjs "$tmp/natops.wasm" flagPick 2 4 9 2>&1) || got="exit $?: $got"
 [ "$got" = 4 ] || { echo "FAIL wasm flagPick 2 4 9: want 4, got $got"; fail=$((fail + 1)); }
 
+# The canonical printer (S12, rulings Q-S12-1 to Q-S12-4).
+# Each checked example and demo formats into build/fmt without changing the
+# source file. The formatted copy passes fmt --check, check and report.
+rm -rf build/fmt
+mkdir -p build/fmt/demo
+fmtex=0
+for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples/demo/e3.lang examples/demo/e4.lang examples/demo/e6.lang; do
+  name=${prog#examples/}
+  case "$prog" in
+    examples/demo/*) fkit=--kit ;;
+    *) fkit=$(kit examples/kit.txt "$name") ;;
+  esac
+  dst="build/fmt/$name"
+  status=0
+  build/langc $fkit fmt "$prog" >"$dst" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/err" ]; then
+    echo "FAIL fmt $name: want exit 0 and empty stderr, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit fmt "$dst" --check >"$tmp/out" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/out" ] || [ -s "$tmp/err" ]; then
+    echo "FAIL fmt --check $name: want exit 0 and empty output, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  out=$(build/langc $fkit check "$dst" 2>&1) || true
+  if [ "$out" != "ok" ]; then
+    echo "FAIL fmt check $name: $out"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit report "$prog" >"$tmp/rep.orig" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL fmt report orig $name: want exit 0, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit report "$dst" >"$tmp/rep.fmt" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL fmt report copy $name: want exit 0, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  awk '{sub(/^\{"version":1,"file":"[^"]*",/, "{\"version\":1,"); print}' "$tmp/rep.orig" >"$tmp/rep.orig.norm"
+  awk '{sub(/^\{"version":1,"file":"[^"]*",/, "{\"version\":1,"); print}' "$tmp/rep.fmt" >"$tmp/rep.fmt.norm"
+  if ! cmp -s "$tmp/rep.orig.norm" "$tmp/rep.fmt.norm"; then
+    echo "FAIL fmt report match $name: formatted report differs from original"
+    fail=$((fail + 1))
+    continue
+  fi
+  fmtex=$((fmtex + 1))
+done
+echo "fmt examples: $fmtex checked"
+
+# Rerun each eval expectation on the formatted copy.
+fmtevals=0
+while IFS= read -r line; do
+  want=${line#* => }
+  set -- ${line%% => *}
+  file=$1
+  name=$2
+  shift 2
+  status=0
+  got=$(build/langc $(kit examples/kit.txt "$file.lang") eval "build/fmt/$file.lang" "$name" "$@" 2>"$tmp/err") || status=$?
+  first=$(head -n 1 "$tmp/err")
+  case "$status|$got|$first" in
+    "0|$want|"*) fmtevals=$((fmtevals + 1)) ;;
+    *) echo "FAIL fmt eval $file $name: want $want, got exit $status: $got $first"; fail=$((fail + 1)) ;;
+  esac
+done <test/eval/expect.txt
+echo "fmt evals: $fmtevals checked"
+
+# Canonical golden files: each input is non-canonical and formats to X.canon.
+fmtgold=0
+for prog in test/fmt/*.lang; do
+  name=${prog#test/fmt/}
+  canon="${prog%.lang}.canon"
+  fkit=$(kit test/fmt/kit.txt "$name")
+  if [ ! -f "$canon" ]; then
+    echo "FAIL fmt golden $name: missing $canon"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit fmt "$prog" >"$tmp/out" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/err" ] || ! cmp -s "$tmp/out" "$canon"; then
+    echo "FAIL fmt golden $name: want exit 0 and match $canon, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit fmt "$canon" --check >"$tmp/out" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/out" ] || [ -s "$tmp/err" ]; then
+    echo "FAIL fmt golden canon --check $name: want exit 0 and empty output, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $fkit fmt "$prog" --check >"$tmp/out" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 1 ] || [ -s "$tmp/out" ] || [ -s "$tmp/err" ]; then
+    echo "FAIL fmt golden input --check $name: want exit 1 and empty output, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  fmtgold=$((fmtgold + 1))
+done
+echo "fmt goldens: $fmtgold checked"
+
+# Refused formatter inputs must exit 2 with empty stdout.
+fmtref=0
+while read -r flag file; do
+  case "$flag" in
+    -) fkit="" ;;
+    --kit) fkit=--kit ;;
+    *) echo "FAIL fmt refused bad flag $flag $file"; fail=$((fail + 1)); continue ;;
+  esac
+  status=0
+  build/langc $fkit fmt "$file" >"$tmp/out" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 2 ] || [ -s "$tmp/out" ]; then
+    echo "FAIL fmt refused $flag $file: want exit 2 and empty stdout, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  fmtref=$((fmtref + 1))
+done <test/fmt/refused.txt
+status=0
+build/langc fmt test/fmt/check.lang --bogus >"$tmp/out" 2>"$tmp/err" || status=$?
+if [ "$status" -eq 2 ] && [ ! -s "$tmp/out" ]; then
+  fmtref=$((fmtref + 1))
+else
+  echo "FAIL fmt bogus flag: want exit 2 and empty stdout, got exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+fi
+status=0
+build/langc fmt "$tmp/missing-fmt.lang" >"$tmp/out" 2>"$tmp/err" || status=$?
+if [ "$status" -eq 2 ] && [ ! -s "$tmp/out" ]; then
+  fmtref=$((fmtref + 1))
+else
+  echo "FAIL fmt missing file: want exit 2 and empty stdout, got exit $status: $(head -n 1 "$tmp/err")"
+  fail=$((fail + 1))
+fi
+echo "fmt refused: $fmtref checked"
+
 status=0
 build/langc 2>/dev/null || status=$?
 [ "$status" -eq 2 ] || { echo "FAIL usage: want exit 2, got $status"; fail=$((fail + 1)); }

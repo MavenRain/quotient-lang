@@ -1,0 +1,5 @@
+state State := traceCons (a : Nat) (b : Nat)
+
+def useCtor : State := traceCons 0 1
+
+def useCtorSugar : State := traceCons 0 1

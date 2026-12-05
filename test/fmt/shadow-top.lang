@@ -1,0 +1,11 @@
+def traceOne : Size -> Size := fun (x : Size) => x
+def useTopOne : Size := traceOne sz0
+def useTopOneSugar : Size := [sz0]
+def traceEval : Size -> Size := fun (x : Size) => x
+def useTopEval : Size := traceEval sz0
+def useTopEvalSugar : Size := [[sz0]]
+def traceCons : Size -> Size -> Size := fun (x : Size) (y : Size) => x
+def useTopCons : Size := traceCons sz0 sz0
+def useTopConsSugar : Size := sz0 <| sz0
+def chainAppend : Size -> Size -> Size := fun (x : Size) (y : Size) => x
+def useTopChain : Size := chainAppend sz0 sz0

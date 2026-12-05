@@ -1,0 +1,19 @@
+def Val : Type 0 := Size
+
+keyspace Bal : Size -> Key
+
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+
+step Pay p := [
+  get v := Bal(p.from),
+  let traceOne := fun (x : Size) => x,
+  let y := traceOne v,
+  let y2 := traceOne v,
+  let traceAppend := fun (x : Size) (w : Size) => x,
+  let z := traceAppend y y2,
+  set Bal(p.to) := z
+]
+
+def fAfterStep : Trace := [pay0]

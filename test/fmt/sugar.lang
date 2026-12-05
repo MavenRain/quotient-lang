@@ -1,0 +1,15 @@
+def Val : Type 0 := Size
+keyspace Bal : Size -> Key
+keyspace Vote : Size -> Key
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+family Cast := mkcast (voter : Size) footprint b reads [Vote(b.voter)] writes [Vote(b.voter)]
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+def cast0 : Body := bodyCast (mkcast sz0)
+def one : Trace := traceOne pay0
+def both : Trace := traceAppend (traceOne pay0) (traceOne cast0)
+def chainBoth : Blockchain := chainAppend (chainOf one) (chainOf both)
+def eff : Eff := traceEval both
+def nested : Eff := traceEval (traceOne pay0)
+def consed : Trace := traceCons pay0 one
+def appended : Trace := traceAppend (traceAppend (fold (fun a => traceEps) (fun a => traceEps) pay0) one) both
+def appendedChain : Blockchain := chainAppend (fold (fun a => chainOf one) (fun a => chainOf both) pay0) (chainOf both)

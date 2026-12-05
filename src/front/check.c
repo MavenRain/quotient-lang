@@ -592,6 +592,11 @@ static const Core *infer(Checker *c, const Term *t, const Value **type) {
   return elab(c, t, NULL, type);
 }
 
+/* 1 when the diag is set and is OOM: that diag stays. */
+static int diag_oom(const Diag *diag) {
+  return diag->set && diag->code != NULL && strcmp(diag->code, "OOM") == 0;
+}
+
 /* infer, but a failure leaves no diagnostic. */
 static const Core *try_infer(Checker *c, const Term *t, const Value **type) {
   Diag saved = *c->m->diag;
@@ -3244,6 +3249,36 @@ static Term *append_term(Checker *c, const Term *at, TermKind kind, const char *
   return t;
 }
 
+static const Core *apply_append(Checker *c, const Term *t, const Term *fn, const Value *hint, const Value **type) {
+  const Term *head = fn == NULL ? NULL : append_term(c, t, TERM_APP, NULL, fn, t->left);
+  const Term *app = head == NULL ? NULL : append_term(c, t, TERM_APP, NULL, head, t->right);
+  return app == NULL ? NULL : elab(c, app, hint, type);
+}
+
+/* A left operand such as an implicit fold may need its parameter type.
+   In that case, try the full typed applications and keep a unique match. */
+static const Core *check_append_candidates(Checker *c, const Term *t, const Value *hint, const Value **type, Diag before) {
+  Diag failed = *c->m->diag;
+  const Core *result = NULL;
+  const Value *result_type = NULL;
+  if (diag_oom(&failed)) return NULL;
+  for (size_t i = 0; i < sizeof APPEND_DEFS / sizeof APPEND_DEFS[0]; i++) {
+    const Value *candidate_type = NULL;
+    *c->m->diag = before;
+    const Term *fn = append_term(c, t, TERM_VAR, APPEND_DEFS[i], NULL, NULL);
+    const Core *candidate = apply_append(c, t, fn, hint, &candidate_type);
+    if (diag_oom(c->m->diag)) return NULL;
+    if (candidate == NULL) continue;
+    if (result != NULL)
+      return nul(FAIL(c, "TYPE_INFER", "both append definitions apply; write the intended append name"));
+    result = candidate;
+    result_type = candidate_type;
+  }
+  *c->m->diag = result == NULL ? failed : before;
+  *type = result_type;
+  return result;
+}
+
 /* `c ++ d` (S6 u7, USER ruling Q-S6-36 (a)): the type of c selects the
    def. A def of APPEND_DEFS applies when the domain of its type converts
    with the type of c: a Trace gives traceAppend and a Blockchain gives
@@ -3251,27 +3286,18 @@ static Term *append_term(Checker *c, const Term *at, TermKind kind, const char *
    not change. When no def applies, the result is REFUSE_APPEND. */
 static const Core *elab_append(Checker *c, const Term *t, const Value *hint, const Value **type) {
   const Value *left = NULL;
-  const char *def = NULL;
-  const Term *fn;
-  const Term *head;
-  const Term *app;
-  uint32_t i;
+  Diag before = *c->m->diag;
   if (infer(c, t->left, &left) == NULL || left == NULL)
-    return NULL;
-  for (i = 0; def == NULL && i < sizeof APPEND_DEFS / sizeof APPEND_DEFS[0]; i++) {
+    return check_append_candidates(c, t, hint, type, before);
+  for (size_t i = 0; i < sizeof APPEND_DEFS / sizeof APPEND_DEFS[0]; i++) {
     const Value *ft = NULL;
     const Term *name = append_term(c, t, TERM_VAR, APPEND_DEFS[i], NULL, NULL);
     if (name == NULL)
       return NULL;
     if (try_infer(c, name, &ft) != NULL && ft != NULL && ft->kind == VAL_PI && conv_values(c->m, c->level, ft->dom, left))
-      def = APPEND_DEFS[i];
+      return apply_append(c, t, name, hint, type);
   }
-  if (def == NULL)
-    return nul(FAIL(c, "REFUSE_APPEND", "the left side of ++ is not a Trace or a Blockchain, so no append def applies (S6 u7)"));
-  fn = append_term(c, t, TERM_VAR, def, NULL, NULL);
-  head = fn == NULL ? NULL : append_term(c, t, TERM_APP, NULL, fn, t->left);
-  app = head == NULL ? NULL : append_term(c, t, TERM_APP, NULL, head, t->right);
-  return app == NULL ? NULL : elab(c, app, hint, type);
+  return nul(FAIL(c, "REFUSE_APPEND", "the left side of ++ is not a Trace or a Blockchain, so no append def applies (S6 u7)"));
 }
 
 static const Core *elab_inner(Checker *c, const Term *t, const Value *hint, const Value **type) {
@@ -5966,11 +5992,6 @@ static const char *pi_dom(const Term *t, unsigned k) {
   if (k > 0u)
     return pi_dom(t->right, k - 1u);
   return t->left != NULL && t->left->kind == TERM_VAR ? t->left->name : "?";
-}
-
-/* 1 when the diag is set and is OOM: that diag stays. */
-static int diag_oom(const Diag *diag) {
-  return diag->set && diag->code != NULL && strcmp(diag->code, "OOM") == 0;
 }
 
 /* 1 when the matrix row of the footprint families F and G is IND_IF

@@ -9,11 +9,12 @@ TCC ?= tcc
 CC ?= cc
 CFLAGS = -std=c99 -Wall -Werror -Isrc
 CLANG_FLAGS = -std=c99 -Wall -Wextra -Wswitch-enum -Werror -fsyntax-only -Isrc
-FRONT = src/front/base.c src/front/lexer.c src/front/parser.c src/front/front.c src/front/eval.c src/front/check.c src/front/lower.c src/front/json.c
+FRONT = src/front/base.c src/front/lexer.c src/front/parser.c src/front/front.c src/front/eval.c src/front/check.c src/front/lower.c src/front/json.c src/front/fmt.c
 TARGET = src/wasm.c
 SRC = src/main.c $(FRONT) $(TARGET)
 FRONT_TOOL = test/fronttool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
 PATH_TOOL = test/pathtool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
+FMT_TOOL = test/fmttool.c src/front/base.c src/front/lexer.c src/front/parser.c src/front/fmt.c
 NOTRAP_TOOL = test/notraptool.c
 NODE = node/engine.c node/wasmread.c
 NODE_TOOL = test/nodetool.c $(NODE)
@@ -26,7 +27,7 @@ HEADERS = $(wildcard src/*.h src/front/*.h)
 
 .PHONY: build check check-clang clean
 
-build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/blstool build/quotientd
+build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd
 
 build/domain.c: domain/domain.lang gen/embed.c
 	mkdir -p build
@@ -68,6 +69,10 @@ build/wasmreadtool: $(WASMREAD_TOOL) $(HEADERS) $(NODE_HEADERS)
 build/reporttool: test/reporttool.c $(SRC) $(HEADERS) build/domain.c
 	$(TCC) $(CFLAGS) -o build/reporttool test/reporttool.c $(filter-out src/main.c,$(SRC)) build/domain.c
 
+build/fmttool: $(FMT_TOOL) $(HEADERS)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -o build/fmttool $(FMT_TOOL)
+
 check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) $(SRC) build/domain.c
 	$(CC) $(CLANG_FLAGS) $(FRONT_TOOL)
@@ -79,14 +84,16 @@ check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) -Inode $(QUOTIENTD)
 	$(CC) $(CLANG_FLAGS) -Inode $(WASMREAD_TOOL)
 	$(CC) $(CLANG_FLAGS) test/reporttool.c
+	$(CC) $(CLANG_FLAGS) $(FMT_TOOL)
 
-check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/nodetool build/shatool build/blstool build/quotientd build/wasmreadtool check-clang
+check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/wasmreadtool check-clang
 	build/wasmreadtool
 	sh test/gate.sh
 	sh test/review.sh
 	build/fronttool
 	build/pathtool
 	build/reporttool
+	build/fmttool
 
 clean:
 	rm -rf build

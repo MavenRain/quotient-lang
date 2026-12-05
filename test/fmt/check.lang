@@ -1,0 +1,2 @@
+def  x : Size :=  sz0
+def  y : Size :=  szS  x

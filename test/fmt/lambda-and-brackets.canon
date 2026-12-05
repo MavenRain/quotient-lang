@@ -1,0 +1,37 @@
+def Val : Type 0 := Size
+
+keyspace Bal : Size -> Key
+
+keyspace Vote : Size -> Key
+
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+
+family Cast := mkcast (voter : Size) footprint b reads [Vote(b.voter)] writes [Vote(b.voter)]
+
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+
+def cast0 : Body := bodyCast (mkcast sz0)
+
+def tA : Trace := [pay0]
+
+def lamOne : Body -> Trace := fun (a : Body) => ([a])
+
+def lamOneBare : Body -> Trace := fun a => ([a])
+
+def lamAppend : Body -> Trace := fun (a : Body) => ([a] ++ [a])
+
+def lamEval : Trace -> Eff := fun (t : Trace) => ([[t]])
+
+def lamEvalApp : Trace -> State -> Maybe State := fun (t : Trace) (s : State) => ([[t]] s)
+
+def lamCons : Body -> Trace := fun (a : Body) => a <| traceEps
+
+def evalOne : Eff := [[[pay0]]]
+
+def evalOneApp : Eff := [[[pay0] ++ [cast0]]]
+
+def evalOneState : State -> Maybe State := fun (s : State) => ([[[pay0]]] s)
+
+def effToBody : Eff -> Body := fun (e : Eff) => pay0
+
+def oneOfEval : Trace := [effToBody [[tA]]]
