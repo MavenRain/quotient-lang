@@ -403,6 +403,7 @@ typedef struct {
   Arena *arena;
   Diag *diag;
   const char *def; /* the current definition, for diagnostics */
+  Span def_span;   /* the span of the current declaration; line 0 when none (S13) */
   DefInfo *defs;
   uint32_t def_count;
   uint32_t def_cap;

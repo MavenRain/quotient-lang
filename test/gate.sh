@@ -348,7 +348,11 @@ reprows=$((reprows + 3))
 # of the 81 examples and the 5 valid demos, `langc report` must exit 0 and
 # print 1 line. `reporttool --axioms-render` must accept that line: the kernel
 # discharges the 9 laws L1 to L9, and O2 is open or not-used with no symbols.
-# Its output must be the bytes of `langc check PROG --json`. The 9 law files
+# With the progress counts of the `langc check --json PROG` line (S13 u3,
+# Q-S13-4 (a): a pass has typed = parsed and laws_discharged = laws_total),
+# its output must be the bytes of that line: version 1, ok true, no
+# diagnostics, the axioms and the assumptions of the report.
+# `langc check PROG --json` must print the same bytes. The 9 law files
 # bag, pfin, authtx, step-ok, eval-append, nerode, valid, value and chain must
 # pass.
 axrows=0
@@ -368,17 +372,29 @@ for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples
     fail=$((fail + 1))
     continue
   fi
+  status=0
+  build/langc $axkit check --json "$prog" >"$tmp/rep.chk" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/err" ]; then
+    echo "FAIL report axioms $name: want check --json to exit 0 with no stderr text, got exit $status: $(head -n 1 "$tmp/err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $axkit check "$prog" --json >"$tmp/rep.chk2" 2>"$tmp/err" || status=$?
+  if [ "$status" -ne 0 ] || ! cmp -s "$tmp/rep.chk" "$tmp/rep.chk2"; then
+    echo "FAIL report axioms $name: want check PROG --json to exit 0 and to print the check --json PROG bytes, got exit $status"
+    fail=$((fail + 1))
+    continue
+  fi
   rstatus=0
-  build/reporttool --axioms-render <"$tmp/rep.one" >"$tmp/rep.ax" 2>"$tmp/err" || rstatus=$?
+  build/reporttool --axioms-render "$tmp/rep.chk" <"$tmp/rep.one" >"$tmp/rep.ax" 2>"$tmp/err" || rstatus=$?
   if [ "$rstatus" -ne 0 ]; then
     echo "FAIL report axioms render $name: want exit 0, got exit $rstatus: $(head -n 1 "$tmp/err")"
     fail=$((fail + 1))
     continue
   fi
-  status=0
-  build/langc $axkit check "$prog" --json >"$tmp/rep.chk" 2>"$tmp/err" || status=$?
-  if [ "$status" -ne 0 ] || ! cmp -s "$tmp/rep.ax" "$tmp/rep.chk"; then
-    echo "FAIL report axioms $name: want check --json to exit 0 and to print the --axioms-render bytes, got exit $status"
+  if ! cmp -s "$tmp/rep.ax" "$tmp/rep.chk"; then
+    echo "FAIL report axioms $name: want check --json to print the --axioms-render bytes"
     fail=$((fail + 1))
     continue
   fi
@@ -1468,6 +1484,135 @@ else
   fail=$((fail + 1))
 fi
 echo "fmt refused: $fmtref checked"
+
+# json rows: begin
+# S13 u4 (Q-S13-4 (a), 34 rows). Each test/json/CODE.lang is a row:
+# `langc check --json` writes test/json/CODE.json on stdout and nothing on
+# stderr, and `langc check PROG --json` writes the same bytes. Accepted rows
+# (ok, kit, ok-laws) exit 0 and are canonical under `langc fmt --check`. Every
+# other row exits 1 with first code CODE and has test/json/STEM.fix:
+# `fronttool fix` applies it, and `langc check --json` of the result exits 0
+# or gives a first code other than CODE. All 27 REFUSE_* codes of
+# src/front/check.c have a row (including REFUSE_LAW).
+json_kit() {
+  case $1 in
+    kit | ok-laws | REFUSE_APPEND | REFUSE_HISTORY_WRITE | REFUSE_MAP | REFUSE_OVERFLOW | REFUSE_PARTIAL | REFUSE_STATE) echo --kit ;;
+  esac
+}
+jrows=0
+for f in test/json/*.lang; do
+  stem=$(basename "$f" .lang)
+  code=${stem%%.*}
+  jkit=$(json_kit "$code")
+  case $code in
+    ok | kit | ok-laws) want=0 head='{"version":1,"ok":true,"diagnostics":[],' ;;
+    *)
+      want=1 head="{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"$code\","
+      [ -f "test/json/$stem.fix" ] || { echo "FAIL json $f: test/json/$stem.fix is missing"; fail=$((fail + 1)); }
+      ;;
+  esac
+  status=0
+  build/langc $jkit check --json "$f" >"$tmp/json.out" 2>"$tmp/json.err" || status=$?
+  first=0
+  case $(cat "$tmp/json.out") in
+    "$head"*) first=1 ;;
+  esac
+  status2=0
+  build/langc $jkit check "$f" --json >"$tmp/json.out2" 2>"$tmp/json.err2" || status2=$?
+  fmtok=1
+  if [ "$want" -eq 0 ]; then
+    fstatus=0
+    build/langc $jkit fmt "$f" --check >"$tmp/json.fout" 2>"$tmp/json.ferr" || fstatus=$?
+    if [ "$fstatus" -ne 0 ] || [ -s "$tmp/json.fout" ] || [ -s "$tmp/json.ferr" ]; then
+      fmtok=0
+    fi
+  fi
+  if [ "$status" -eq "$want" ] && [ "$first" -eq 1 ] && [ ! -s "$tmp/json.err" ] && cmp -s "${f%.lang}.json" "$tmp/json.out"      && [ "$status2" -eq "$want" ] && [ ! -s "$tmp/json.err2" ] && cmp -s "$tmp/json.out" "$tmp/json.out2"      && [ "$fmtok" -eq 1 ]; then
+    jrows=$((jrows + 1))
+  else
+    echo "FAIL json $f: want exit $want and ${f%.lang}.json, got exit $status/$status2 fmtok $fmtok: $(head -c 80 "$tmp/json.out")"
+    fail=$((fail + 1))
+  fi
+done
+jcodes=0
+jwant=0
+for code in $(rg -o --no-filename '"REFUSE_[A-Z_]+"' src/front/check.c | tr -d '"' | sort -u); do
+  jwant=$((jwant + 1))
+  if [ -f "test/json/$code.lang" ]; then
+    jcodes=$((jcodes + 1))
+  else
+    echo "FAIL json: no row test/json/$code.lang for the check code $code"
+    fail=$((fail + 1))
+  fi
+done
+[ "$jwant" -gt 0 ] || { echo "FAIL json: no REFUSE_ code in src/front/check.c"; fail=$((fail + 1)); }
+jfixes=0
+for x in test/json/*.fix; do
+  stem=$(basename "$x" .fix)
+  code=${stem%%.*}
+  jkit=$(json_kit "$code")
+  if ! build/fronttool fix "test/json/$stem.lang" "$x" >"$tmp/fixed.lang" 2>"$tmp/json.err"; then
+    echo "FAIL json fix $x: fronttool fix fails: $(head -n 1 "$tmp/json.err")"
+    fail=$((fail + 1))
+    continue
+  fi
+  status=0
+  build/langc $jkit check --json "$tmp/fixed.lang" >"$tmp/json.out" 2>"$tmp/json.err" || status=$?
+  same=0
+  case $(cat "$tmp/json.out") in
+    "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"$code\","*) same=1 ;;
+  esac
+  if [ "$status" -eq 0 ] || { [ "$status" -eq 1 ] && [ "$same" -eq 0 ]; }; then
+    jfixes=$((jfixes + 1))
+  else
+    echo "FAIL json fix $x: the fixed file gives exit $status: $(head -c 80 "$tmp/json.out")"
+    fail=$((fail + 1))
+  fi
+done
+jio=0
+json_expect_exit2() {
+  label=$1
+  wantcode=$2
+  shift 2
+  status=0
+  "$@" >"$tmp/json.io.out" 2>"$tmp/json.io.err" || status=$?
+  errline=$(head -n 1 "$tmp/json.io.err")
+  codeok=1
+  if [ -n "$wantcode" ]; then
+    case "$errline" in
+      *"$wantcode"*) codeok=1 ;;
+      *) codeok=0 ;;
+    esac
+  fi
+  if [ "$status" -eq 2 ] && [ ! -s "$tmp/json.io.out" ] && [ -s "$tmp/json.io.err" ] && [ "$codeok" -eq 1 ]; then
+    jio=$((jio + 1))
+  else
+    echo "FAIL json usage/io $label: want exit 2 ($wantcode) and empty stdout, got exit $status: $errline"
+    fail=$((fail + 1))
+  fi
+}
+json_expect_exit2 "no-path" "USAGE" build/langc check --json
+json_expect_exit2 "kit-no-path" "USAGE" build/langc --kit check --json
+json_expect_exit2 "missing-front" "IO" build/langc check --json "$tmp/missing-json.lang"
+json_expect_exit2 "missing-back" "IO" build/langc check "$tmp/missing-json.lang" --json
+json_expect_exit2 "extra-arg" "USAGE" build/langc check --json test/json/ok.lang --bogus
+json_expect_exit2 "dup-json" "USAGE" build/langc check --json --json test/json/ok.lang
+json_expect_exit2 "fix-missing-src" "" build/fronttool fix "$tmp/missing-json.lang" test/json/LEX_CHAR.fix
+json_expect_exit2 "fix-missing-edit" "" build/fronttool fix test/json/LEX_CHAR.lang "$tmp/missing-json.fix"
+json_expect_exit2 "fronttool-usage" "" build/fronttool --bogus
+# CHECK-JSON.md single json fence must match test/json/REFUSE_SIG.json.
+jdstatus=0
+awk '/^```json$/ { o++; f = 1; next } f && /^```$/ { c++; f = 0; next } f { print } END { if (o != 1 || c != 1) exit 2 }' docs/CHECK-JSON.md >"$tmp/json.doc" || jdstatus=$?
+jdlines=$(awk 'END {print NR}' "$tmp/json.doc")
+if [ "$jdstatus" -ne 0 ] || [ "$jdlines" -ne 1 ] || ! cmp -s "$tmp/json.doc" test/json/REFUSE_SIG.json; then
+  echo "FAIL json doc golden: want 1 json fence line equal to test/json/REFUSE_SIG.json, got awk $jdstatus lines $jdlines"
+  fail=$((fail + 1))
+fi
+echo "json rows: $jrows passed"
+echo "json refusal codes: $jcodes of $jwant"
+echo "json fixes: $jfixes passed"
+echo "json usage/io: $jio passed"
+# json rows: end
 
 status=0
 build/langc 2>/dev/null || status=$?

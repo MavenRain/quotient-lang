@@ -566,3 +566,62 @@ int report_json(const Machine *m, const DeclList *decls, const char *file, Out *
     && assumptions_json(m, out)
     && put_text(out, "}");
 }
+
+/* S13 u3: the O1 and O3 symbols (the definitions with an OP_AXIOM body) that
+   a program definition reaches, in definition order. */
+static int axioms_json(const Machine *m, Out *out) {
+  unsigned char seen[m->def_count + 1u];
+  int first = 1;
+  int ok = put_text(out, "[");
+  memset(seen, 0, sizeof seen);
+  for (uint32_t i = 0; i < m->def_count; i++) {
+    if (m->defs[i].origin == ORIGIN_PROGRAM)
+      core_reach(m, m->defs[i].body, seen);
+  }
+  for (uint32_t i = 0; ok && i < m->def_count; i++) {
+    const Core *b = m->defs[i].body;
+    if (seen[i] && b != NULL && b->kind == CORE_OP && b->op == OP_AXIOM) {
+      ok = (first || put_text(out, ",")) && put_string(out, m->defs[i].name);
+      first = 0;
+    }
+  }
+  return ok && put_text(out, "]");
+}
+
+/* The span SPAN of the file FILE, or null when SPAN has no source position
+   (line 0). */
+static int span_json(Out *out, const char *file, Span span) {
+  if (span.line == 0) return put_text(out, "null");
+  return put_text(out, "{\"file\":") && put_string(out, file)
+    && put_format(out, ",\"line\":%d,\"col\":%d,\"end_line\":%d,\"end_col\":%d}",
+                  span.line, span.col, span.end_line, span.end_col);
+}
+
+/* Q-S13-3 (a): the one diagnostic of a refusal. The message is the text
+   after `CODE: ` that diag_print writes. The hint is null when the code is
+   not a REFUSE_* code. The fix is null when DIAG has no fix. */
+static int diagnostic_json(Out *out, const char *file, const Diag *diag) {
+  char message[sizeof diag->def + sizeof diag->msg + 2];
+  snprintf(message, sizeof message, "%s: %s", diag->def, diag->msg);
+  int ok = put_text(out, "{\"code\":") && put_string(out, diag->code)
+    && put_text(out, ",\"message\":") && put_string(out, message)
+    && put_text(out, ",\"span\":") && span_json(out, file, diag->span)
+    && put_text(out, ",\"hint\":") && put_string(out, refuse_hint(diag->code))
+    && put_text(out, ",\"fix\":");
+  if (!diag->fix_set) return ok && put_text(out, "null}");
+  return ok && put_text(out, "{\"span\":") && span_json(out, file, diag->fix_span)
+    && put_text(out, ",\"text\":") && put_string(out, diag->fix) && put_text(out, "}}");
+}
+
+int check_json_write(const Machine *m, const char *file, const Diag *diag, const CheckProgress *progress, Out *out) {
+  int ok = put_text(out, "{\"version\":1,\"ok\":")
+    && put_text(out, m != NULL ? "true" : "false")
+    && put_text(out, ",\"diagnostics\":[")
+    && (m != NULL || diagnostic_json(out, file, diag))
+    && put_format(out, "],\"progress\":{\"parsed\":%d,\"typed\":%d,\"laws_discharged\":%d,\"laws_total\":%d}",
+                  progress->parsed, progress->typed, progress->laws_discharged, progress->laws_total)
+    && put_text(out, ",\"axioms\":");
+  if (m == NULL) return ok && put_text(out, "[],\"assumptions\":[]}");
+  return ok && axioms_json(m, out) && put_text(out, ",\"assumptions\":")
+    && assumptions_json(m, out) && put_text(out, "}");
+}

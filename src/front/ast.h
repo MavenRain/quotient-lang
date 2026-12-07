@@ -155,6 +155,12 @@ typedef struct {
   int line;
   int col;
   int comment_end_line; /* last source line that can hold a comment for this declaration */
+  int end_line;      /* the line of the last token of the declaration (S13) */
+  int end_col;       /* the byte column after that token: exclusive */
+  int type_line;     /* the span of the type of a def, axiom or keyspace; 0 with no type */
+  int type_col;
+  int type_end_line;
+  int type_end_col;
   const char *name;
   const Term *type;
   const Term *body;

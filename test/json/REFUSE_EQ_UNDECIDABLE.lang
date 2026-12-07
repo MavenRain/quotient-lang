@@ -1,0 +1,4 @@
+def Val : Type 0 := Size
+keyspace Bal : Size -> Key
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+def effEq : Eff -> Eff -> Sum Unit Unit := fun (a : Eff) (b : Eff) => inl unit

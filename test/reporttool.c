@@ -6,6 +6,20 @@
 #include "../src/main.c"
 #undef main
 
+/* S13 u3: the start of the check --json line of a pass. */
+static const char CHECK_OK_HEAD[] = "{\"version\":1,\"ok\":true,\"diagnostics\":[],\"progress\":{\"parsed\":";
+
+static void check_json_opt(Options *opt, const char *path) {
+  memset(opt, 0, sizeof *opt);
+  opt->command = CMD_CHECK;
+  opt->prog_path = path;
+  opt->json = 1;
+  opt->mode = CHECK_KIT;
+}
+
+/* Checks BODY through check --json (S13 u3). The line must be that of a pass
+   and must contain WANT (the end of the progress object, the axioms and the
+   start of the assumptions). */
 static int report(const char *body, const char *want) {
   static const char prelude[] =
     "def Val : Type 0 := Nat\n"
@@ -16,23 +30,24 @@ static int report(const char *body, const char *want) {
     "def emptyDigest : Digest := 0\n";
   Arena arena;
   Diag diag;
-  DeclList decls = {0};
-  Machine machine;
+  Options opt;
   char text[4096];
-  char got[256] = {0};
+  char got[1024] = {0};
   FILE *out = tmpfile();
   int ok;
   arena_init(&arena, ARENA_LIMIT_BYTES);
   diag_init(&diag);
   snprintf(text, sizeof text, "%s%s", prelude, body);
-  ok = out != NULL
-    && front_load(&arena, "report-test", text, strlen(text), &decls, &diag)
-    && check_program(&arena, &decls, &machine, &diag, CHECK_KIT)
-    && axioms_print(&machine, out) == 0;
+  check_json_opt(&opt, "report-test");
+  ok = out != NULL && check_json(&opt, &arena, text, strlen(text), &diag, out) == 0;
   if (ok) {
+    size_t n;
     rewind(out);
-    ok = fgets(got, sizeof got, out) != NULL && strcmp(got, want) == 0
-      && fgetc(out) == EOF;
+    ok = fgets(got, sizeof got, out) != NULL && fgetc(out) == EOF;
+    n = strlen(got);
+    ok = ok && strncmp(got, CHECK_OK_HEAD, strlen(CHECK_OK_HEAD)) == 0
+      && strstr(got, want) != NULL
+      && n >= 3u && strcmp(got + n - 3u, "]}\n") == 0;
   }
   if (!ok)
     fprintf(stderr, "FAIL report: wanted %s, got %s (%s)\n", want, got,
@@ -612,7 +627,8 @@ static int test_shards(void) {
 }
 
 /* E11 (--axioms-render): validate laws and assumptions in one report line and
-   emit {"ok":true,"axioms":[...]} in check --json order (O3 before O1). */
+   emit the v1 check --json line of a pass: the progress counts of the CHECK
+   file, the axioms (O3 before O1) and the assumptions of the report. */
 typedef struct {
   const char *id;
   const char *mechanism;
@@ -764,7 +780,38 @@ static int js_assumptions(JScan *j, char o1_syms[4][64], size_t *o1_n,
   return js_char(j, ']');
 }
 
-static int axioms_render(FILE *in, FILE *out) {
+/* S13 u3 (Q-S13-4 (a)): copies the progress object of the check --json line
+   in the file PATH to TEXT. The line must be that of a pass: version 1, ok
+   true, no diagnostics, typed = parsed and laws_discharged = laws_total. */
+static int check_progress_text(const char *path, char *text, size_t cap) {
+  static const char HEAD[] = "{\"version\":1,\"ok\":true,\"diagnostics\":[],\"progress\":";
+  static const char *const KEYS[4] = {"parsed", "typed", "laws_discharged", "laws_total"};
+  char line[4096];
+  char key[32];
+  uint64_t n[4] = {0, 0, 0, 0};
+  JScan j;
+  size_t start;
+  FILE *f = fopen(path, "rb");
+  if (f == NULL) return 0;
+  j.s = line;
+  j.pos = 0;
+  j.len = fread(line, 1, sizeof line, f);
+  j.ok = !ferror(f) && j.len < sizeof line;
+  fclose(f);
+  (void)js_word(&j, HEAD);
+  start = j.pos;
+  (void)js_char(&j, '{');
+  for (size_t k = 0; j.ok && k < 4u; k++) {
+    j.ok = (k == 0u || js_char(&j, ',')) && js_str(&j, key, sizeof key)
+      && strcmp(key, KEYS[k]) == 0 && js_char(&j, ':') && js_u64(&j, &n[k]);
+  }
+  if (!js_char(&j, '}') || n[0] != n[1] || n[2] != n[3] || j.pos - start + 1u > cap) return 0;
+  memcpy(text, line + start, j.pos - start);
+  text[j.pos - start] = '\0';
+  return 1;
+}
+
+static int axioms_render(FILE *in, const char *check_path, FILE *out) {
   Arena arena;
   Diag diag;
   Out jout;
@@ -778,6 +825,13 @@ static int axioms_render(FILE *in, FILE *out) {
   int found_laws = 0;
   int found_assumptions = 0;
   int first = 1;
+  size_t as_start = 0;
+  size_t as_end = 0;
+  char progress[160];
+  if (!check_progress_text(check_path, progress, sizeof progress)) {
+    fprintf(stderr, "reporttool: invalid check --json line\n");
+    return 1;
+  }
   arena_init(&arena, ARENA_LIMIT_BYTES);
   buf = arena_alloc(&arena, SOURCE_MAX_BYTES + 1u);
   if (buf == NULL) { arena_release(&arena); return 1; }
@@ -806,7 +860,9 @@ static int axioms_render(FILE *in, FILE *out) {
         if (!js_laws(&j)) break;
       } else if (strcmp(key, "assumptions") == 0) {
         found_assumptions++;
+        as_start = j.pos;
         if (!js_assumptions(&j, o1_syms, &o1_n, o3_syms, &o3_n)) break;
+        as_end = j.pos;
       } else {
         if (!js_skip(&j, 0)) break;
       }
@@ -823,7 +879,8 @@ static int axioms_render(FILE *in, FILE *out) {
   }
   diag_init(&diag);
   out_init(&jout, &arena, &diag, NULL);
-  ok = put_text(&jout, "{\"ok\":true,\"axioms\":[");
+  ok = put_text(&jout, "{\"version\":1,\"ok\":true,\"diagnostics\":[],\"progress\":")
+    && put_text(&jout, progress) && put_text(&jout, ",\"axioms\":[");
   for (size_t i = 0; ok && i < o3_n; i++) {
     ok = (first || put_text(&jout, ",")) && put_string(&jout, o3_syms[i]);
     first = 0;
@@ -832,7 +889,9 @@ static int axioms_render(FILE *in, FILE *out) {
     ok = (first || put_text(&jout, ",")) && put_string(&jout, o1_syms[i]);
     first = 0;
   }
-  ok = ok && put_text(&jout, "]}\n")
+  ok = ok && put_text(&jout, "],\"assumptions\":")
+    && put(&jout, buf + as_start, as_end - as_start)
+    && put_text(&jout, "}\n")
     && fwrite(jout.data, 1, jout.len, out) == jout.len
     && !ferror(out);
   arena_release(&arena);
@@ -1082,26 +1141,193 @@ static int test_report_write_error(void) {
   return ok;
 }
 
+/* S13 u3: check_json_write on a refusal. The wanted line is HEAD, the JSON
+   string of HINT (null when HINT is NULL), then TAIL. */
+static int check_line(const Diag *diag, const char *head, const char *hint, const char *tail) {
+  static const CheckProgress progress = {3, 1, 0, 2};
+  Arena arena;
+  Diag sink;
+  Out got;
+  Out want;
+  int ok;
+  arena_init(&arena, ARENA_LIMIT_BYTES);
+  diag_init(&sink);
+  out_init(&got, &arena, &sink, "check");
+  out_init(&want, &arena, &sink, "check");
+  ok = check_json_write(NULL, "a\"b.lang", diag, &progress, &got)
+    && put_text(&want, head) && put_string(&want, hint) && put_text(&want, tail)
+    && got.len == want.len && memcmp(got.data, want.data, want.len) == 0;
+  if (!ok)
+    fprintf(stderr, "FAIL check line: wanted %s, got %s\n",
+            want.data == NULL ? "<null>" : want.data, got.data == NULL ? "<null>" : got.data);
+  arena_release(&arena);
+  return ok;
+}
+
+#define CHECK_LINE_TAIL "}],\"progress\":{\"parsed\":3,\"typed\":1,\"laws_discharged\":0,\"laws_total\":2},\"axioms\":[],\"assumptions\":[]}"
+
+/* S13 u3 (Q-S13-3 (a)): the diagnostic of a refusal. */
+static int test_check_json_refusal(void) {
+  Diag d;
+  const char *hint = refuse_hint("REFUSE_KIT");
+  int ok = hint != NULL && refuse_hint("PARSE") == NULL;
+  /* A span, a hint and a fix. The path, the message and the fix text need
+     escapes. A valid UTF-8 scalar stays as its bytes. */
+  diag_init(&d);
+  diag_fix(&d, span_make(2, 5, 2, 8), "x\ty");
+  (void)diag_fail_at(&d, span_make(2, 1, 3, 4), "REFUSE_KIT", "f", "bad \"q\" \xc3\xa9 \x01");
+  ok = ok && check_line(&d,
+    "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"REFUSE_KIT\","
+    "\"message\":\"f: bad \\\"q\\\" \xc3\xa9 \\u0001\","
+    "\"span\":{\"file\":\"a\\\"b.lang\",\"line\":2,\"col\":1,\"end_line\":3,\"end_col\":4},\"hint\":",
+    hint,
+    ",\"fix\":{\"span\":{\"file\":\"a\\\"b.lang\",\"line\":2,\"col\":5,\"end_line\":2,\"end_col\":8},"
+    "\"text\":\"x\\u0009y\"}" CHECK_LINE_TAIL);
+  /* No definition, no span, no hint and no fix. */
+  diag_init(&d);
+  (void)diag_fail(&d, "PARSE", NULL, "unexpected end");
+  ok = ok && check_line(&d,
+    "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"PARSE\","
+    "\"message\":\"-: unexpected end\",\"span\":null,\"hint\":",
+    NULL,
+    ",\"fix\":null" CHECK_LINE_TAIL);
+  if (!ok) fputs("reporttool: check --json refusal lines failed\n", stderr);
+  return ok;
+}
+
+/* S13 u3 (Q-S13-1 (a)): a refused program gives exit 1 and one ok:false
+   line with no axioms and no assumptions. */
+static int test_check_json_refused(void) {
+  static const char text[] = "def bad : Nat := missing\n";
+  static const char head[] = "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"";
+  static const char tail[] = ",\"axioms\":[],\"assumptions\":[]}\n";
+  char got[2048] = {0};
+  Arena arena;
+  Diag diag;
+  Options opt;
+  FILE *out = tmpfile();
+  size_t n;
+  int ok;
+  arena_init(&arena, ARENA_LIMIT_BYTES);
+  diag_init(&diag);
+  check_json_opt(&opt, "refused-test");
+  ok = out != NULL && check_json(&opt, &arena, text, strlen(text), &diag, out) == 1 && diag.set;
+  if (ok) {
+    rewind(out);
+    ok = fgets(got, sizeof got, out) != NULL && fgetc(out) == EOF;
+  }
+  n = strlen(got);
+  ok = ok && strncmp(got, head, strlen(head)) == 0
+    && n >= strlen(tail) && strcmp(got + n - strlen(tail), tail) == 0;
+  if (!ok) fprintf(stderr, "FAIL check refused: got %s\n", got);
+  if (out != NULL) fclose(out);
+  arena_release(&arena);
+  return ok;
+}
+
+/* S13 u3 (Q-S13-1 (a)): OOM gives exit 2 and no JSON. */
+static int test_check_json_oom(void) {
+  static const CheckProgress progress = {0, 0, 0, 0};
+  static const char text[] = "def a : Nat := 0\n";
+  static const char keyspace[] = "keyspace Bal : Size -> Key\n";
+  Arena arena;
+  Diag diag;
+  Diag sink;
+  Out line;
+  Options opt;
+  FILE *out = tmpfile();
+  int ok;
+  /* The line does not fit the arena. */
+  arena_init(&arena, 16);
+  diag_init(&diag);
+  diag_init(&sink);
+  (void)diag_fail(&diag, "PARSE", NULL, "x");
+  out_init(&line, &arena, &sink, "check");
+  ok = !check_json_write(NULL, "t", &diag, &progress, &line)
+    && sink.set && strcmp(sink.code, "OOM") == 0;
+  arena_release(&arena);
+  /* The front does not fit the arena. */
+  arena_init(&arena, 64);
+  diag_init(&diag);
+  check_json_opt(&opt, "oom-test");
+  ok = ok && out != NULL
+    && check_json(&opt, &arena, text, strlen(text), &diag, out) == 2
+    && diag.set && strcmp(diag.code, "OOM") == 0
+    && ftell(out) == 0;
+  arena_release(&arena);
+  /* The program parses but the arena cannot hold the generated Key prelude. */
+  arena_init(&arena, (size_t)31 << 16);
+  diag_init(&diag);
+  ok = ok && check_json(&opt, &arena, keyspace, strlen(keyspace), &diag, out) == 2
+    && diag.set && strcmp(diag.code, "OOM") == 0
+    && ftell(out) == 0;
+  if (out != NULL) fclose(out);
+  arena_release(&arena);
+  if (!ok) fputs("reporttool: expected exit 2 and no JSON for OOM\n", stderr);
+  return ok;
+}
+
+static int test_check_json_duplicate_option(void) {
+  char *args[] = {"langc", "check", "--json", "--json"};
+  Options opt;
+  Diag diag;
+  diag_init(&diag);
+  int ok = !parse_options(4, args, &opt, &diag)
+    && diag.set && strcmp(diag.code, "USAGE") == 0;
+  if (!ok) fputs("reporttool: expected USAGE for duplicate --json\n", stderr);
+  return ok;
+}
+
+/* S13 u3 (Q-S13-1 (a)): a write error of the check --json line is exit 2. */
+static int test_check_write_error(void) {
+  static const char text[] = "def a : Nat := 0\n";
+  int fds[2];
+  if (pipe(fds) != 0) return 0;
+  close(fds[0]);
+  FILE *out = fdopen(fds[1], "w");
+  if (out == NULL) {
+    close(fds[1]);
+    return 0;
+  }
+  char buffer[4096];
+  Arena arena;
+  Diag diag;
+  Options opt;
+  arena_init(&arena, ARENA_LIMIT_BYTES);
+  diag_init(&diag);
+  check_json_opt(&opt, "write-test");
+  void (*previous)(int) = signal(SIGPIPE, SIG_IGN);
+  int ok = previous != SIG_ERR
+    && setvbuf(out, buffer, _IOFBF, sizeof buffer) == 0
+    && check_json(&opt, &arena, text, strlen(text), &diag, out) == 2
+    && diag.set && strcmp(diag.code, "IO") == 0;
+  fclose(out);
+  if (previous != SIG_ERR) signal(SIGPIPE, previous);
+  arena_release(&arena);
+  if (!ok) fputs("reporttool: expected exit 2 for a check --json write error\n", stderr);
+  return ok;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--ind-render") == 0)
     return ind_render(stdin, stdout);
-  if (argc == 2 && strcmp(argv[1], "--axioms-render") == 0)
-    return axioms_render(stdin, stdout);
+  if (argc == 3 && strcmp(argv[1], "--axioms-render") == 0)
+    return axioms_render(stdin, argv[2], stdout);
   if (argc == 2 && strcmp(argv[1], "--shards-check") == 0)
     return shards_check(stdin);
   if (argc != 1) {
-    fprintf(stderr, "usage: reporttool [--ind-render | --axioms-render | --shards-check]\n");
+    fprintf(stderr, "usage: reporttool [--ind-render | --axioms-render CHECK | --shards-check]\n");
     return 2;
   }
   int ok = 1;
   /* This type mentions an assumption, but the body does not use it. */
   ok &= report(
     "def unused : (p : Path Digest 1 1) -> Path Digest (first (nodeDigestInj 0 0 0 0 p) @ i0) 0 := fun p => refl\n",
-    "{\"ok\":true,\"axioms\":[]}\n");
+    "},\"axioms\":[],\"assumptions\":[{\"id\":\"O1\",");
   /* refl reads its endpoint back into the body as an opaque OP_AXIOM. */
   ok &= report(
     "def reflected : (p : Path Digest 1 1) -> Path (Path Digest 0 0) (first (nodeDigestInj 0 0 0 0 p)) (first (nodeDigestInj 0 0 0 0 p)) := fun p => refl\n",
-    "{\"ok\":true,\"axioms\":[\"nodeDigestInj\"]}\n");
+    "},\"axioms\":[\"nodeDigestInj\"],\"assumptions\":[{\"id\":\"O1\",");
   ok &= test_esc();
   ok &= test_ind();
   ok &= test_dsurf();
@@ -1112,6 +1338,11 @@ int main(int argc, char **argv) {
   ok &= test_o3();
   ok &= test_shards();
   ok &= test_report_write_error();
+  ok &= test_check_json_refusal();
+  ok &= test_check_json_refused();
+  ok &= test_check_json_oom();
+  ok &= test_check_json_duplicate_option();
+  ok &= test_check_write_error();
   if (ok)
     puts("report regressions: passed");
   return ok ? 0 : 1;

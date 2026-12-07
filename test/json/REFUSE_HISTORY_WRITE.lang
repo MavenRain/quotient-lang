@@ -1,0 +1,2 @@
+state State := makeState (held : Nat) history (earned : Nat)
+def mk : Nat -> Nat -> State := makeState

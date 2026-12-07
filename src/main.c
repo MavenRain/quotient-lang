@@ -56,7 +56,7 @@ static const struct {
 };
 
 static int usage(FILE *err) {
-  fputs("usage: langc [--kit] check PROG [--json]\n"
+  fputs("usage: langc [--kit] check [--json] PROG\n"
         "       langc [--kit] eval PROG NAME [ARGS...]\n"
         "       langc [--kit] ir PROG\n"
         "       langc [--kit] abi PROG [--text]\n"
@@ -98,10 +98,18 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
   }
   opt->prog_path = argv[2];
   switch (opt->command) {
-    case CMD_CHECK:
-      /* u6b5: check --json also gives the O3 rows that the program uses. */
-      opt->json = argc == 4 && strcmp(argv[3], "--json") == 0;
-      return argc == 3 || opt->json ? 1 : diag_fail(diag, "USAGE", NULL, "check takes only --json after the program");
+    case CMD_CHECK: {
+      /* S13 u3 (Q-S13-1 (a)): `check --json PROG` and `check PROG --json`
+         give the v1 JSON line. */
+      int lead = strcmp(argv[2], "--json") == 0;
+      int trail = !lead && argc == 4 && strcmp(argv[3], "--json") == 0;
+      opt->json = lead || trail;
+      if (lead && argc < 4) return diag_fail(diag, "USAGE", NULL, "check --json needs a program path");
+      opt->prog_path = argv[2 + lead];
+      if (lead && strcmp(opt->prog_path, "--json") == 0)
+        return diag_fail(diag, "USAGE", NULL, "check takes --json only once");
+      return argc == 3 + opt->json ? 1 : diag_fail(diag, "USAGE", NULL, "check takes only --json and the program");
+    }
     case CMD_FOOTPRINT:
     case CMD_IND:
     case CMD_REPORT:
@@ -231,27 +239,39 @@ static int ind_print(const IndMatrix *ind, FILE *out) {
   return ferror(out) ? 1 : 0;
 }
 
-/* u6b5: check --json. The O3 rows (the defs with an OP_AXIOM body) that a
-   program definition reaches, in definition order. */
-static int axioms_print(const Machine *m, FILE *out) {
-  unsigned char seen[m->def_count + 1u];
-  uint32_t i;
-  int first = 1;
-  memset(seen, 0, sizeof seen);
-  for (i = 0; i < m->def_count; i++) {
-    if (m->defs[i].origin == ORIGIN_PROGRAM)
-      core_reach(m, m->defs[i].body, seen);
+/* S13 u3 (Q-S13-1 (a), Q-S13-2 (a)): `langc [--kit] check --json`. Exit 0
+   (accepted) or exit 1 (refused): one compact JSON line on OUT, and main
+   prints no diag. Exit 2: no JSON. That is an OOM failure of the check, or a
+   failure of the line itself (OOM, or a write error with SIGPIPE ignored);
+   DIAG then holds that failure. A USAGE, IO or IO_SIZE failure is exit 2
+   before this function. */
+static int check_json(const Options *opt, Arena *arena, const char *text, size_t len, Diag *diag, FILE *out) {
+  CheckProgress progress;
+  DeclList decls;
+  Machine machine;
+  Diag line_diag;
+  Out line;
+  memset(&progress, 0, sizeof progress);
+  diag_init(&line_diag);
+  out_init(&line, arena, &line_diag, "check");
+  int loaded = front_load(arena, opt->prog_path, text, len, &decls, diag);
+  if (!loaded && !diag->set) {
+    (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
+    return 2;
   }
-  fputs("{\"ok\":true,\"axioms\":[", out);
-  for (i = 0; i < m->def_count; i++) {
-    const Core *b = m->defs[i].body;
-    if (seen[i] && b != NULL && b->kind == CORE_OP && b->op == OP_AXIOM) {
-      fprintf(out, "%s\"%s\"", first ? "" : ",", m->defs[i].name);
-      first = 0;
-    }
+  int ok = loaded && check_program_progress(arena, &decls, &machine, diag, opt->mode, &progress);
+  if (!ok && diag->set && strcmp(diag->code, "OOM") == 0) return 2;
+  int sent = signal(SIGPIPE, SIG_IGN) != SIG_ERR
+    && check_json_write(ok ? &machine : NULL, opt->prog_path, diag, &progress, &line)
+    && fwrite(line.data, 1, line.len, out) == line.len
+    && fputc('\n', out) != EOF
+    && fflush(out) == 0;
+  if (!sent) {
+    (void)diag_fail(&line_diag, "IO", NULL, "cannot write the check line");
+    *diag = line_diag;
+    return 2;
   }
-  fputs("]}\n", out);
-  return ferror(out) ? 1 : 0;
+  return ok ? 0 : 1;
 }
 
 /* Q-S9-26 (a): `langc footprint MODULE.wasm` reads the bytes of a module
@@ -582,13 +602,13 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
   char *text = NULL;
   size_t len = 0;
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
+  if (opt->command == CMD_CHECK && opt->json) return check_json(opt, arena, text, len, diag, stdout);
   DeclList decls;
   if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) return 1;
   Machine machine;
   if (!check_program(arena, &decls, &machine, diag, opt->mode)) return 1;
   switch (opt->command) {
     case CMD_CHECK:
-      if (opt->json) return axioms_print(&machine, stdout);
       puts("ok");
       return 0;
     case CMD_EVAL:
@@ -623,7 +643,9 @@ int main(int argc, char **argv) {
   arena_init(&arena, ARENA_LIMIT_BYTES);
   int status = run(&opt, &arena, &diag);
   arena_release(&arena);
-  /* fmt --check gives exit 1 with no diag (Q-S12-1). */
-  if (status != 0 && (opt.command != CMD_FMT || diag.set)) diag_print(&diag, stderr);
+  /* fmt --check gives exit 1 with no diag (Q-S12-1). check --json gives
+     exit 1 with the diagnostic in its JSON line (Q-S13-1 (a)). */
+  int in_json = opt.command == CMD_CHECK && opt.json && status == 1;
+  if (status != 0 && !in_json && (opt.command != CMD_FMT || diag.set)) diag_print(&diag, stderr);
   return status;
 }

@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "front/check.h"
+#include "front/front.h"
+#include "front/json.h"
 #include "front/lexer.h"
 #include "front/parser.h"
 
@@ -132,7 +134,768 @@ static int internal_print_refused(const char *type, const char *body) {
   return ok;
 }
 
-int main(void) {
+
+/* S13 u2 unit tests for spans, fixes, refusal hints, and progress counts. */
+static int span_eq(Span a, int line, int col, int end_line, int end_col) {
+  return a.line == line && a.col == col && a.end_line == end_line && a.end_col == end_col;
+}
+
+static int fix_offset_u2(const char *text, size_t len, int line, int col, size_t *at) {
+  int l = 1;
+  int c = 1;
+  size_t i;
+  for (i = 0; i < len && (l != line || c != col); i++) {
+    if (l == line && text[i] == '\n') return 0;
+    int newline = text[i] == '\n';
+    l += newline;
+    c = newline ? 1 : c + 1;
+  }
+  *at = i;
+  return l == line && c == col;
+}
+
+static int apply_fix_u2(const char *text, Span sp, const char *fix, char *out, size_t cap) {
+  size_t len = strlen(text);
+  size_t flen = strlen(fix);
+  size_t from = 0;
+  size_t to = 0;
+  if (!fix_offset_u2(text, len, sp.line, sp.col, &from)
+      || !fix_offset_u2(text, len, sp.end_line, sp.end_col, &to)
+      || to < from || from + flen + (len - to) >= cap) {
+    return 0;
+  }
+  memcpy(out, text, from);
+  memcpy(out + from, fix, flen);
+  memcpy(out + from + flen, text + to, len - to + 1u);
+  return 1;
+}
+
+static int test_diag_fix_reset(void) {
+  Diag diag;
+  int ok;
+  diag_init(&diag);
+  diag_fix(&diag, span_make(1, 2, 1, 5), "x");
+  diag_fail_at(&diag, span_make(1, 1, 1, 6), "TYPE_MISMATCH", "d", "first");
+  ok = diag.set == 1 && diag.fix_set == 1 && diag.fix_next == 0
+    && span_eq(diag.span, 1, 1, 1, 6)
+    && span_eq(diag.fix_span, 1, 2, 1, 5)
+    && strcmp(diag.fix, "x") == 0;
+  diag_fix(&diag, span_make(2, 1, 2, 3), "y");
+  ok = ok && diag.fix_next == 0 && strcmp(diag.fix, "x") == 0;
+  diag.set = 0;
+  diag_fail(&diag, "HIT_INDEX", NULL, "second");
+  ok = ok && diag.fix_set == 0 && strcmp(diag.code, "HIT_INDEX") == 0
+    && span_eq(diag.span, 0, 0, 0, 0);
+  diag.set = 0;
+  diag_fix(&diag, span_make(3, 1, 3, 2), NULL);
+  diag_fail(&diag, "OOM", NULL, "third");
+  ok = ok && diag.fix_set == 0 && strcmp(diag.code, "OOM") == 0;
+  if (!ok) fprintf(stderr, "FAIL test_diag_fix_reset: fix_set=%d code=%s\n", diag.fix_set, diag.code ? diag.code : "null");
+  return ok;
+}
+
+static int test_lex_parse_spans(void) {
+  int passed = 1;
+  Arena arena;
+  Diag diag;
+  TokenList toks = {0};
+  DeclList decls = {0};
+  char fixed[256];
+  char deep[1200];
+
+  /* 1. LEX_NAT_RANGE (no fix) */
+  {
+    const char *src = "def n : Nat := 18446744073709551616";
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&diag);
+    int ok = !lex_source(&arena, "t", src, strlen(src), &toks, &diag)
+      && diag.code != NULL && strcmp(diag.code, "LEX_NAT_RANGE") == 0
+      && span_eq(diag.span, 1, 16, 1, 36) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_lex_parse_spans: nat_range code=%s span=%d:%d-%d:%d fix=%d\n",
+                     diag.code ? diag.code : "null", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col, diag.fix_set);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 2. LEX_CHAR after Nat (empty fix) */
+  {
+    const char *src = "def n : Nat := 7a";
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&diag);
+    int ok = !lex_source(&arena, "t", src, strlen(src), &toks, &diag)
+      && diag.code != NULL && strcmp(diag.code, "LEX_CHAR") == 0
+      && span_eq(diag.span, 1, 17, 1, 18)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 1, 17, 1, 18)
+      && strcmp(diag.fix, "") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed);
+    if (ok) {
+      diag_init(&diag);
+      ok = lex_source(&arena, "t", fixed, strlen(fixed), &toks, &diag);
+    }
+    if (!ok) fprintf(stderr, "FAIL test_lex_parse_spans: after_nat code=%s span=%d:%d-%d:%d fix=%d\n",
+                     diag.code ? diag.code : "null", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col, diag.fix_set);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 3. LEX_CHAR bad byte (empty fix) */
+  {
+    const char *src = "def a : Nat := 1\n#";
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&diag);
+    int ok = !lex_source(&arena, "t", src, strlen(src), &toks, &diag)
+      && diag.code != NULL && strcmp(diag.code, "LEX_CHAR") == 0
+      && span_eq(diag.span, 2, 1, 2, 2)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 2, 1, 2, 2)
+      && strcmp(diag.fix, "") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed);
+    if (ok) {
+      diag_init(&diag);
+      ok = lex_source(&arena, "t", fixed, strlen(fixed), &toks, &diag);
+    }
+    if (!ok) fprintf(stderr, "FAIL test_lex_parse_spans: bad_byte code=%s span=%d:%d-%d:%d fix=%d\n",
+                     diag.code ? diag.code : "null", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col, diag.fix_set);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 4. PARSE_EXPECT token span */
+  {
+    const char *src = "def bad\n  Nat := 0";
+    memset(&decls, 0, sizeof decls);
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&diag);
+    int ok = lex_source(&arena, "t", src, strlen(src), &toks, &diag)
+      && !parse_source(&arena, "t", ORIGIN_PROGRAM, &toks, &decls, &diag)
+      && diag.code != NULL && strcmp(diag.code, "PARSE_EXPECT") == 0
+      && span_eq(diag.span, 2, 3, 2, 6) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_lex_parse_spans: parse_expect code=%s span=%d:%d-%d:%d\n",
+                     diag.code ? diag.code : "null", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 5. PARSE_DEPTH token span */
+  {
+    size_t pos = strlen("def d : I := ");
+    memcpy(deep, "def d : I := ", pos);
+    memset(deep + pos, '~', 1000u);
+    pos += 1000u;
+    memcpy(deep + pos, "i0", 3u);
+    memset(&decls, 0, sizeof decls);
+    arena_init(&arena, (size_t)1 << 22);
+    diag_init(&diag);
+    int ok = lex_source(&arena, "t", deep, strlen(deep), &toks, &diag)
+      && !parse_source(&arena, "t", ORIGIN_PROGRAM, &toks, &decls, &diag)
+      && diag.code != NULL && strcmp(diag.code, "PARSE_DEPTH") == 0
+      && span_eq(diag.span, 1, 1014, 1, 1016) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_lex_parse_spans: parse_depth code=%s span=%d:%d-%d:%d\n",
+                     diag.code ? diag.code : "null", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  return passed;
+}
+
+static int decl_span_check(const Decl *d, int l, int c, int el, int ec,
+                           int tl, int tc, int tel, int tec, int cel) {
+  return d->line == l && d->col == c && d->end_line == el && d->end_col == ec
+    && d->type_line == tl && d->type_col == tc && d->type_end_line == tel && d->type_end_col == tec
+    && d->comment_end_line == cel;
+}
+
+static int test_decl_spans(void) {
+  const char *src = "def id : Unit -> Unit := fun x => x\naxiom ax : Unit\nkeyspace Bal : Size -> Key\nfamily Pay := mk (from : Size) footprint b reads [Bal(b.from)] writes [Bal(b.from)]\nstep Pay p := [get x := Bal(p.from), set Bal(p.from) := x]\nfamily Even := ez | es (p : Odd)\nand Odd := os (q : Even)\ndef a : Unit := unit def b : Unit := unit\ndef m : Unit ->\n  Unit := fun x => x\n";
+  Arena arena;
+  Diag diag;
+  TokenList toks = {0};
+  DeclList decls = {0};
+  int ok;
+  arena_init(&arena, (size_t)1 << 20);
+  diag_init(&diag);
+  ok = lex_source(&arena, "t", src, strlen(src), &toks, &diag)
+    && parse_source(&arena, "t", ORIGIN_DOMAIN, &toks, &decls, &diag)
+    && decls.count == 10u;
+  if (ok) {
+    ok &= decl_span_check(&decls.items[0], 1, 1, 1, 36, 1, 10, 1, 22, 1);
+    ok &= decl_span_check(&decls.items[1], 2, 1, 2, 16, 2, 12, 2, 16, 2);
+    ok &= decl_span_check(&decls.items[2], 3, 1, 3, 27, 3, 16, 3, 27, 3);
+    ok &= decl_span_check(&decls.items[3], 4, 1, 4, 84, 0, 0, 0, 0, 4);
+    ok &= decl_span_check(&decls.items[4], 5, 1, 5, 59, 0, 0, 0, 0, 5);
+    ok &= decl_span_check(&decls.items[5], 6, 1, 6, 33, 0, 0, 0, 0, 6) && decls.items[5].block_count == 2u;
+    ok &= decl_span_check(&decls.items[6], 7, 1, 7, 25, 0, 0, 0, 0, 7) && decls.items[6].block_count == 2u;
+    ok &= decl_span_check(&decls.items[7], 8, 1, 8, 21, 8, 9, 8, 13, 7);
+    ok &= decl_span_check(&decls.items[8], 8, 22, 8, 42, 8, 30, 8, 34, 8);
+    ok &= decl_span_check(&decls.items[9], 9, 1, 10, 21, 9, 9, 10, 7, 10);
+  }
+  if (!ok) fprintf(stderr, "FAIL test_decl_spans: count=%lu code=%s\n",
+                   (unsigned long)decls.count, diag.code ? diag.code : "ok");
+  arena_release(&arena);
+  return ok;
+}
+
+static int run_front_check(const char *src, CheckMode mode, Diag *diag) {
+  Arena arena;
+  DeclList decls = {0};
+  Machine machine;
+  int ok;
+  arena_init(&arena, (size_t)1 << 28);
+  diag_init(diag);
+  ok = front_load(&arena, "test-u2", src, strlen(src), &decls, diag)
+    && check_program(&arena, &decls, &machine, diag, mode);
+  arena_release(&arena);
+  return ok;
+}
+
+static int test_check_fixes(void) {
+  int passed = 1;
+  Diag diag;
+  char fixed[1024];
+
+  /* 1. REFUSE_CELL: List -> FreeMon, nil -> no fix */
+  {
+    const char *src = "def bad : Type 0 := List Size\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_CELL") == 0
+      && span_eq(diag.span, 1, 1, 1, 30)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 1, 21, 1, 25)
+      && strcmp(diag.fix, "FreeMon") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed)
+      && run_front_check(fixed, CHECK_GUEST, &diag);
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: cell_list code=%s fix=%d text=%s\n",
+                     diag.code ? diag.code : "ok", diag.fix_set, diag.fix);
+    passed &= ok;
+  }
+  {
+    const char *src = "def bad : Unit := nil Size\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_CELL") == 0
+      && span_eq(diag.span, 1, 1, 1, 27) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: cell_nil code=%s fix=%d\n",
+                     diag.code ? diag.code : "ok", diag.fix_set);
+    passed &= ok;
+  }
+
+  /* 2. REFUSE_SIG: Asset slot -> Type 0 */
+  {
+    const char *src = "def Asset : Unit := unit\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_SIG") == 0
+      && span_eq(diag.span, 1, 1, 1, 25)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 1, 13, 1, 17)
+      && strcmp(diag.fix, "Type 0") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed);
+    if (ok) {
+      ok = !run_front_check(fixed, CHECK_GUEST, &diag)
+        && diag.code != NULL && strcmp(diag.code, "TYPE_MISMATCH") == 0;
+    }
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: sig_asset code=%s fix=%d text=%s\n",
+                     diag.code ? diag.code : "ok", diag.fix_set, diag.fix);
+    passed &= ok;
+  }
+
+  /* 3. REFUSE_SIG: 10 SIG_PROGRAM reps; each replacement type re-parses as a def type */
+  {
+    static const char *const reps[][2] = {
+      {"valZero", "Val"},
+      {"nodeEq", "Node -> Node -> Sum Unit Unit"},
+      {"quorum", "Pfin Node -> Sum Unit Unit"},
+      {"signs", "Node -> Body -> Sig -> Sum Unit Unit"},
+      {"storeLeaf", "Key -> Val -> Digest"},
+      {"outRefEq", "OutRef -> OutRef -> Flag"},
+      {"outRefEqRefl", "(x : OutRef) -> Path Flag (outRefEq x x) flagYes"},
+      {"sigIsSet", "isSet Sig"},
+      {"sigUnitL", "(x : Sig) -> Path Sig (sigMul sigOne x) x"},
+      {"witnessOk", "Body -> Witness -> Sum Unit Unit"}
+    };
+    size_t i;
+    for (i = 0; i < sizeof reps / sizeof reps[0]; i++) {
+      char src[256];
+      int nlen = (int)strlen(reps[i][0]);
+      int decl_end = 20 + nlen;
+      int type_col = 8 + nlen;
+      int type_end = 12 + nlen;
+      int ok;
+      snprintf(src, sizeof src, "def %s : Unit := unit\n", reps[i][0]);
+      ok = !run_front_check(src, CHECK_GUEST, &diag)
+        && diag.code != NULL && strcmp(diag.code, "REFUSE_SIG") == 0
+        && span_eq(diag.span, 1, 1, 1, decl_end)
+        && diag.fix_set == 1 && span_eq(diag.fix_span, 1, type_col, 1, type_end)
+        && strcmp(diag.fix, reps[i][1]) == 0
+        && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed);
+      if (ok) {
+        Arena arena;
+        TokenList toks = {0};
+        DeclList decls = {0};
+        Diag pdiag;
+        arena_init(&arena, (size_t)1 << 20);
+        diag_init(&pdiag);
+        ok = lex_source(&arena, "fix", fixed, strlen(fixed), &toks, &pdiag)
+          && parse_source(&arena, "fix", ORIGIN_PROGRAM, &toks, &decls, &pdiag)
+          && decls.count == 1u && decls.items[0].kind == DECL_DEF && decls.items[0].type != NULL;
+        arena_release(&arena);
+      }
+      if (!ok) fprintf(stderr, "FAIL test_check_fixes: sig_rep %s code=%s fix=%d text=%s\n",
+                       reps[i][0], diag.code ? diag.code : "ok", diag.fix_set, diag.fix);
+      passed &= ok;
+    }
+  }
+
+  /* 4. REFUSE_SIG without fix: asset_first_order and kernel_sig */
+  {
+    const char *src = "def Asset : Type 0 := Size -> Size\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_SIG") == 0
+      && span_eq(diag.span, 1, 1, 1, 35) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: asset_first_order code=%s fix=%d\n",
+                     diag.code ? diag.code : "ok", diag.fix_set);
+    passed &= ok;
+  }
+  {
+    const char *src = "def Store : Type 0 := Size\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_SIG") == 0
+      && span_eq(diag.span, 1, 1, 1, 27) && diag.fix_set == 0;
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: kernel_sig code=%s fix=%d\n",
+                     diag.code ? diag.code : "ok", diag.fix_set);
+    passed &= ok;
+  }
+
+  /* 5. REFUSE_STATE second state -> empty fix deletes second state */
+  {
+    const char *src = "state State := makeState (owner : Flag)\nstate State := makeState (held : Nat)\n";
+    int ok = !run_front_check(src, CHECK_KIT, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_STATE") == 0
+      && span_eq(diag.span, 2, 1, 2, 38)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 2, 1, 2, 38)
+      && strcmp(diag.fix, "") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed)
+      && run_front_check(fixed, CHECK_KIT, &diag);
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: state2 code=%s span=%d:%d-%d:%d fix=%d\n",
+                     diag.code ? diag.code : "ok", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col, diag.fix_set);
+    passed &= ok;
+  }
+
+  /* 6. REFUSE_STEP second step -> empty fix deletes second step */
+  {
+    const char *src = "def Val : Type 0 := Size\nkeyspace Bal : Size -> Key\nfamily Pay := mk (from : Size) footprint b reads [Bal(b.from)] writes [Bal(b.from)]\nstep Pay p := [get x := Bal(p.from), set Bal(p.from) := x]\nstep Pay p := [get x := Bal(p.from), set Bal(p.from) := x]\n";
+    int ok = !run_front_check(src, CHECK_GUEST, &diag)
+      && diag.code != NULL && strcmp(diag.code, "REFUSE_STEP") == 0
+      && span_eq(diag.span, 5, 1, 5, 59)
+      && diag.fix_set == 1 && span_eq(diag.fix_span, 5, 1, 5, 59)
+      && strcmp(diag.fix, "") == 0
+      && apply_fix_u2(src, diag.fix_span, diag.fix, fixed, sizeof fixed)
+      && run_front_check(fixed, CHECK_GUEST, &diag);
+    if (!ok) fprintf(stderr, "FAIL test_check_fixes: step2 code=%s span=%d:%d-%d:%d fix=%d\n",
+                     diag.code ? diag.code : "ok", diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col, diag.fix_set);
+    passed &= ok;
+  }
+
+  return passed;
+}
+
+static int test_refuse_hints(void) {
+  static const char *const codes[] = {
+    "REFUSE_APPEND", "REFUSE_AXIOM", "REFUSE_BAG_NONCOMM", "REFUSE_CELL",
+    "REFUSE_COMMUTE", "REFUSE_DATA", "REFUSE_EQ_UNDECIDABLE",
+    "REFUSE_FOOTPRINT_DYNAMIC", "REFUSE_FOOTPRINT_PHASE", "REFUSE_FOOTPRINT_READ",
+    "REFUSE_FOOTPRINT_SHAPE", "REFUSE_FOOTPRINT_WRITE", "REFUSE_HISTORY_WRITE",
+    "REFUSE_KEYSPACE", "REFUSE_KIT", "REFUSE_LAW", "REFUSE_MAP", "REFUSE_NAME",
+    "REFUSE_NOT_IN_DESIGN", "REFUSE_OVERFLOW", "REFUSE_PARTIAL", "REFUSE_REC",
+    "REFUSE_SIG", "REFUSE_STATE", "REFUSE_STEP", "REFUSE_TIME",
+    "REFUSE_WITNESS_READ"
+  };
+  static const char *const non_refuse[] = {
+    NULL, "TYPE_MISMATCH", "LEX_CHAR", "PARSE_EXPECT", "NAME_UNKNOWN", "OOM",
+    "", "REFUSE_UNKNOWN"
+  };
+  int passed = 1;
+  size_t i;
+  for (i = 0; i < sizeof codes / sizeof codes[0]; i++) {
+    const char *h = refuse_hint(codes[i]);
+    int ok = h != NULL && h[0] != '\0';
+    size_t j;
+    for (j = 0; ok && h[j] != '\0'; j++) {
+      unsigned char ch = (unsigned char)h[j];
+      if (ch < 0x20u || ch > 0x7eu) ok = 0;
+    }
+    if (!ok) fprintf(stderr, "FAIL test_refuse_hints: missing or non-ASCII hint for %s\n", codes[i]);
+    passed &= ok;
+  }
+  for (i = 0; i < sizeof non_refuse / sizeof non_refuse[0]; i++) {
+    if (refuse_hint(non_refuse[i]) != NULL) {
+      fprintf(stderr, "FAIL test_refuse_hints: expected NULL for %s\n", non_refuse[i] ? non_refuse[i] : "NULL");
+      passed = 0;
+    }
+  }
+  return passed;
+}
+
+static int test_refuse_law_guest(void) {
+  const char *src = "def Key : Type 0 := Size\ndef Val : Type 0 := Size\ndef Digest : Type 0 := Size\ndef storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => sz0\ndef nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => sz0\ndef emptyDigest : Digest := sz0\ndef bad : (a : Digest) -> (b : Digest) -> (c : Digest) -> (d : Digest) -> Path Digest (nodeDigest a b) (nodeDigest c d) -> Prod (Path Digest a c) (Path Digest b d) := nodeDigestInj\n";
+  Arena arena;
+  Diag diag;
+  DeclList decls = {0};
+  Machine machine;
+  CheckProgress prog;
+  int ok;
+  arena_init(&arena, (size_t)1 << 24);
+  diag_init(&diag);
+  ok = front_load(&arena, "test-law", src, strlen(src), &decls, &diag)
+    && !check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
+    && diag.code != NULL && strcmp(diag.code, "REFUSE_LAW") == 0
+    && strcmp(diag.def, "bad") == 0
+    && span_eq(diag.span, 7, 1, 7, 181)
+    && diag.fix_set == 0
+    && refuse_hint("REFUSE_LAW") != NULL
+    && prog.parsed == 7 && prog.typed == 6
+    && prog.laws_discharged == 0 && prog.laws_total == 0;
+  if (!ok) fprintf(stderr, "FAIL test_refuse_law_guest: code=%s def=%s span=%d:%d-%d:%d parsed=%d typed=%d\n",
+                   diag.code ? diag.code : "ok", diag.def,
+                   diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col,
+                   prog.parsed, prog.typed);
+  arena_release(&arena);
+  return ok;
+}
+
+static int test_progress(void) {
+  int passed = 1;
+
+  /* 1. Valid program with Path law + Trunc1 non-law */
+  {
+    const char *src =
+      "def x : Size := sz0\n"
+      "def law1 : (a : Size) -> Path Size a a := fun a => refl\n"
+      "def tr1 : Trunc1 Size := trunc1 Size sz0\n";
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    Machine machine;
+    CheckProgress prog;
+    arena_init(&arena, (size_t)1 << 24);
+    diag_init(&diag);
+    int ok = front_load(&arena, "prog-ok", src, strlen(src), &decls, &diag)
+      && check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
+      && prog.parsed == 3 && prog.typed == 3
+      && prog.laws_discharged == 1 && prog.laws_total == 1;
+    if (!ok) fprintf(stderr, "FAIL test_progress: valid code=%s p=%d t=%d d=%d tot=%d\n",
+                     diag.code ? diag.code : "ok", prog.parsed, prog.typed, prog.laws_discharged, prog.laws_total);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 2. Failing program followed by syntactic Path law and shadowed Path */
+  {
+    const char *src = "def ok1 : Size := sz0\ndef bad : Size := unit\ndef laterLaw : (a : Size) -> Path Size a a := fun a => refl\ndef laterShadow : (Path : Type 0) -> Path -> Path := fun Path p => p\n";
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    Machine machine;
+    CheckProgress prog;
+    arena_init(&arena, (size_t)1 << 24);
+    diag_init(&diag);
+    int ok = front_load(&arena, "prog-fail", src, strlen(src), &decls, &diag)
+      && !check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
+      && diag.code != NULL && strcmp(diag.code, "TYPE_MISMATCH") == 0
+      && span_eq(diag.span, 2, 1, 2, 23)
+      && prog.parsed == 4 && prog.typed == 1
+      && prog.laws_discharged == 0 && prog.laws_total == 1;
+    if (!ok) fprintf(stderr, "FAIL test_progress: fail code=%s p=%d t=%d d=%d tot=%d\n",
+                     diag.code ? diag.code : "ok", prog.parsed, prog.typed, prog.laws_discharged, prog.laws_total);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 3. Program with front_load splices (ORIGIN_DOMAIN splices ignored) */
+  {
+    const char *src =
+      "def Key : Type 0 := Size\n"
+      "def Val : Type 0 := Size\n"
+      "def Digest : Type 0 := Size\n"
+      "def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => sz0\n"
+      "def nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => sz0\n"
+      "def emptyDigest : Digest := sz0\n"
+      "def okLaw : (a : Digest) -> (b : Digest) -> (c : Digest) -> (d : Digest) -> "
+      "Path Digest (nodeDigest a b) (nodeDigest c d) -> Path Digest a c := "
+      "fun a b c d p => first (nodeDigestInj a b c d p)\n";
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    Machine machine;
+    CheckProgress prog;
+    int saw_splice = 0;
+    size_t i;
+    arena_init(&arena, (size_t)1 << 24);
+    diag_init(&diag);
+    int ok = front_load(&arena, "prog-splice", src, strlen(src), &decls, &diag);
+    for (i = 0; ok && i < decls.count; i++) {
+      if (decls.items[i].origin == ORIGIN_DOMAIN && decls.items[i].name != NULL
+          && strcmp(decls.items[i].name, "nodeDigestInj") == 0) {
+        saw_splice = 1;
+      }
+    }
+    ok = ok && saw_splice
+      && check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
+      && prog.parsed == 7 && prog.typed == 7
+      && prog.laws_discharged == 1 && prog.laws_total == 1;
+    if (!ok) fprintf(stderr, "FAIL test_progress: splice saw=%d code=%s p=%d t=%d d=%d tot=%d\n",
+                     saw_splice, diag.code ? diag.code : "ok", prog.parsed, prog.typed, prog.laws_discharged, prog.laws_total);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* 4. Failing 2nd sort in an and block: typed excludes block, span is 2nd sort */
+  {
+    const char *p0 = "def p0 : Unit := unit\n";
+    const char *blk = "family Good := g\nand Bad := b (x : NoSuch)\n";
+    const char *p1 = "def p1 : Path Unit unit unit := refl\n";
+    Arena arena;
+    Diag diag;
+    TokenList toks = {0};
+    DeclList decls = {0};
+    Machine machine;
+    CheckProgress prog;
+    arena_init(&arena, (size_t)1 << 24);
+    diag_init(&diag);
+    int ok = lex_source(&arena, "p0", p0, strlen(p0), &toks, &diag)
+      && parse_source(&arena, "p0", ORIGIN_PROGRAM, &toks, &decls, &diag)
+      && lex_source(&arena, "blk", blk, strlen(blk), &toks, &diag)
+      && parse_source(&arena, "blk", ORIGIN_DOMAIN, &toks, &decls, &diag)
+      && lex_source(&arena, "p1", p1, strlen(p1), &toks, &diag)
+      && parse_source(&arena, "p1", ORIGIN_PROGRAM, &toks, &decls, &diag)
+      && !check_program_progress(&arena, &decls, &machine, &diag, CHECK_KIT, &prog)
+      && diag.code != NULL && strcmp(diag.code, "NAME_UNKNOWN") == 0
+      && strcmp(diag.def, "Bad") == 0
+      && span_eq(diag.span, 2, 1, 2, 26)
+      && prog.parsed == 2 && prog.typed == 1
+      && prog.laws_discharged == 0 && prog.laws_total == 1;
+    if (!ok) fprintf(stderr, "FAIL test_progress: and_block code=%s def=%s span=%d:%d-%d:%d p=%d t=%d tot=%d\n",
+                     diag.code ? diag.code : "ok", diag.def,
+                     diag.span.line, diag.span.col, diag.span.end_line, diag.span.end_col,
+                     prog.parsed, prog.typed, prog.laws_total);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  /* The checker fits the arena, but evaluating every law type needs more space. */
+  {
+    char src[2048];
+    size_t len = 0u;
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    Machine machine;
+    CheckProgress prog = {0};
+    for (int i = 0; i < 27; i++)
+      len += (size_t)snprintf(src + len, sizeof src - len,
+        "def p%d : (a : Size) -> Path Size a a := fun a => refl\n", i);
+    arena_init(&arena, (size_t)102 << 16);
+    diag_init(&diag);
+    int ok = front_load(&arena, "prog-oom", src, len, &decls, &diag)
+      && !check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
+      && diag.code != NULL && strcmp(diag.code, "OOM") == 0
+      && prog.typed == 27;
+    if (!ok) fprintf(stderr, "FAIL test_progress: wanted OOM after all 27 checks, got %s (%d laws)\n",
+                     diag.code ? diag.code : "ok", prog.laws_discharged);
+    passed &= ok;
+    arena_release(&arena);
+  }
+
+  return passed;
+}
+
+
+/* S13 u4 (Q-S13-4 (a)): `fronttool fix FILE FIXFILE` applies one span edit
+   from a `.fix` file and writes the patched source to stdout. Line 1 of
+   FIXFILE is `LINE COL END_LINE END_COL` (1-based line and byte column,
+   exclusive end); the rest of FIXFILE, less one final newline, replaces the
+   span. Exit 2 on read error, bad line 1, out-of-range span, or write error. */
+static int fix_load(const char *file, char *text, size_t size, size_t *len) {
+  FILE *in = fopen(file, "rb");
+  if (in == NULL) {
+    fprintf(stderr, "fronttool: cannot read %s\n", file);
+    return 0;
+  }
+  *len = fread(text, 1, size, in);
+  int err = ferror(in);
+  fclose(in);
+  if (err) {
+    fprintf(stderr, "fronttool: read error on %s\n", file);
+    return 0;
+  }
+  if (*len == size) {
+    fprintf(stderr, "fronttool: %s is too large\n", file);
+    return 0;
+  }
+  return 1;
+}
+
+static int fix_offset(const char *text, size_t len, long line, long col, size_t *at) {
+  long l = 1;
+  long c = 1;
+  size_t i;
+  if (line < 1 || col < 1) return 0;
+  for (i = 0; i < len && (l != line || c != col); i++) {
+    if (l == line && text[i] == '\n') return 0;
+    int newline = text[i] == '\n';
+    l += newline;
+    c = newline ? 1 : c + 1;
+  }
+  *at = i;
+  return l == line && c == col;
+}
+
+static int fix(const char *file, const char *fixfile) {
+  static char text[1 << 20];
+  static char edit[1 << 20];
+  size_t len, edit_len, from, to;
+  long line, col, end_line, end_col;
+  int head = 0;
+  if (!fix_load(file, text, sizeof text, &len) || !fix_load(fixfile, edit, sizeof edit, &edit_len)) {
+    return 2;
+  }
+  edit[edit_len] = '\0';
+  if (sscanf(edit, "%ld %ld %ld %ld%n", &line, &col, &end_line, &end_col, &head) != 4
+      || edit[head] != '\n' || memchr(edit, '\n', (size_t)head) != NULL) {
+    fprintf(stderr, "fronttool: %s: line 1 is not LINE COL END_LINE END_COL\n", fixfile);
+    return 2;
+  }
+  if (!fix_offset(text, len, line, col, &from)
+      || !fix_offset(text, len, end_line, end_col, &to)
+      || to < from) {
+    fprintf(stderr, "fronttool: %s: the span is outside %s or ends before it starts\n", fixfile, file);
+    return 2;
+  }
+  size_t at = (size_t)head + 1u;
+  size_t count = edit_len - at;
+  if (count > 0 && edit[edit_len - 1] == '\n') count--;
+  if ((from > 0 && fwrite(text, 1, from, stdout) != from)
+      || (count > 0 && fwrite(edit + at, 1, count, stdout) != count)
+      || (len > to && fwrite(text + to, 1, len - to, stdout) != len - to)
+      || fflush(stdout) != 0 || ferror(stdout)) {
+    fputs("fronttool: write error on stdout\n", stderr);
+    return 2;
+  }
+  return 0;
+}
+
+static int test_fix_offset_unit(void) {
+  const char *s = "ab\ncd\n";
+  size_t len = strlen(s);
+  size_t at = 999u;
+  int ok = 1;
+  ok &= fix_offset(s, len, 1, 1, &at) && at == 0u;
+  ok &= fix_offset(s, len, 1, 2, &at) && at == 1u;
+  ok &= fix_offset(s, len, 1, 3, &at) && at == 2u;
+  ok &= !fix_offset(s, len, 1, 4, &at);
+  ok &= fix_offset(s, len, 2, 1, &at) && at == 3u;
+  ok &= fix_offset(s, len, 2, 3, &at) && at == 5u;
+  ok &= !fix_offset(s, len, 2, 4, &at);
+  ok &= fix_offset(s, len, 3, 1, &at) && at == 6u;
+  ok &= !fix_offset(s, len, 3, 2, &at);
+  ok &= !fix_offset(s, len, 0, 1, &at);
+  ok &= !fix_offset(s, len, 1, 0, &at);
+  ok &= fix_offset("xy", 2u, 1, 3, &at) && at == 2u;
+  ok &= !fix_offset("xy", 2u, 2, 1, &at);
+  if (!ok) fputs("FAIL test_fix_offset_unit\n", stderr);
+  return ok;
+}
+
+/* S13 u4 (Q-S13-4 (a)): UTF-8 and control escaping, null span/hint/fix, and
+   arena OOM inside check_json_write. */
+static int test_check_json_escaping(void) {
+  static const CheckProgress prog = {3, 2, 1, 2};
+  int ok = 1;
+  {
+    /* Quotes, backslashes, controls (< 0x20), valid 2/3/4-byte UTF-8, and
+       invalid UTF-8 bytes (lone continuation, overlong, surrogate, >U+10FFFF,
+       truncated lead, 0xff). */
+    Arena arena;
+    Diag d;
+    Diag sink;
+    Out out;
+    const char *hint = refuse_hint("REFUSE_CELL");
+    const char *file = "q\"\\p\x01\t\n\r\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80.lang";
+    const char *bad_utf8 = "\x80\xc0\x80\xe0\x80\x80\xed\xa0\x80\xf4\x90\x80\x80\xff\xc3";
+    const char *want_file = "q\\\"\\\\p\\u0001\\u0009\\u000a\\u000d\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80.lang";
+    const char *want_bad = "\\u0080\\u00c0\\u0080\\u00e0\\u0080\\u0080\\u00ed\\u00a0\\u0080\\u00f4\\u0090\\u0080\\u0080\\u00ff\\u00c3";
+    char want[2048];
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&d);
+    diag_init(&sink);
+    diag_fix(&d, span_make(1, 2, 1, 6), "FreeMon\t\"\\");
+    (void)diag_fail_at(&d, span_make(1, 1, 1, 9), "REFUSE_CELL", "t", "%s", bad_utf8);
+    out_init(&out, &arena, &sink, "check");
+    snprintf(want, sizeof want,
+      "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"REFUSE_CELL\","
+      "\"message\":\"t: %s\","
+      "\"span\":{\"file\":\"%s\",\"line\":1,\"col\":1,\"end_line\":1,\"end_col\":9},"
+      "\"hint\":\"%s\","
+      "\"fix\":{\"span\":{\"file\":\"%s\",\"line\":1,\"col\":2,\"end_line\":1,\"end_col\":6},"
+      "\"text\":\"FreeMon\\u0009\\\"\\\\\"}}],"
+      "\"progress\":{\"parsed\":3,\"typed\":2,\"laws_discharged\":1,\"laws_total\":2},"
+      "\"axioms\":[],\"assumptions\":[]}",
+      want_bad, want_file, hint ? hint : "", want_file);
+    int r = hint != NULL && check_json_write(NULL, file, &d, &prog, &out)
+      && !sink.set && strcmp(out.data, want) == 0;
+    if (!r) {
+      fprintf(stderr, "FAIL test_check_json_escaping (utf8/ctrl)\nwant: %s\ngot:  %s\n",
+              want, out.data ? out.data : "(null)");
+    }
+    ok &= r;
+    arena_release(&arena);
+  }
+  {
+    /* No span (line 0), non-refusal null hint, null fix. */
+    Arena arena;
+    Diag d;
+    Diag sink;
+    Out out;
+    const char *want =
+      "{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"TYPE_MISMATCH\","
+      "\"message\":\"-: bad\",\"span\":null,\"hint\":null,\"fix\":null}],"
+      "\"progress\":{\"parsed\":0,\"typed\":0,\"laws_discharged\":0,\"laws_total\":0},"
+      "\"axioms\":[],\"assumptions\":[]}";
+    CheckProgress zero = {0, 0, 0, 0};
+    arena_init(&arena, (size_t)1 << 20);
+    diag_init(&d);
+    diag_init(&sink);
+    (void)diag_fail(&d, "TYPE_MISMATCH", NULL, "bad");
+    out_init(&out, &arena, &sink, "check");
+    int r = check_json_write(NULL, "f.lang", &d, &zero, &out)
+      && !sink.set && strcmp(out.data, want) == 0;
+    if (!r) fprintf(stderr, "FAIL test_check_json_escaping (nulls): got %s\n", out.data ? out.data : "(null)");
+    ok &= r;
+    arena_release(&arena);
+  }
+  {
+    /* OOM inside check_json_write sets sink.code == OOM. */
+    Arena arena;
+    Diag d;
+    Diag sink;
+    Out out;
+    CheckProgress zero = {0, 0, 0, 0};
+    arena_init(&arena, 32u);
+    diag_init(&d);
+    diag_init(&sink);
+    (void)diag_fail(&d, "PARSE_EXPECT", NULL, "x");
+    out_init(&out, &arena, &sink, "check");
+    int r = !check_json_write(NULL, "f.lang", &d, &zero, &out)
+      && sink.set && strcmp(sink.code, "OOM") == 0;
+    if (!r) fprintf(stderr, "FAIL test_check_json_escaping (oom)\n");
+    ok &= r;
+    arena_release(&arena);
+  }
+  return ok;
+}
+
+int main(int argc, char **argv) {
+  if (argc == 4 && strcmp(argv[1], "fix") == 0) return fix(argv[2], argv[3]);
+  if (argc != 1) {
+    fputs("usage: fronttool [fix FILE FIXFILE]\n", stderr);
+    return 2;
+  }
   int ok = 1;
   /* Diagnostics can print binders while constructor slots are still unnamed. */
   ok &= domain("state State := makeState (value : fun (x : Nat) => x)", "TYPE_MISMATCH");
@@ -468,6 +1231,15 @@ int main(void) {
      is wrong. */
   ok &= guest("def keep : Sum Unit Unit -> Sum Unit Unit := fun c => c", NULL);
   ok &= guest("def three : Nat := 3", "REFUSE_KIT");
+  ok &= test_diag_fix_reset();
+  ok &= test_lex_parse_spans();
+  ok &= test_decl_spans();
+  ok &= test_check_fixes();
+  ok &= test_refuse_hints();
+  ok &= test_refuse_law_guest();
+  ok &= test_progress();
+  ok &= test_fix_offset_unit();
+  ok &= test_check_json_escaping();
   if (ok) puts("domain regressions: passed");
   return ok ? 0 : 1;
 }

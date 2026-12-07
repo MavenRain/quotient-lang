@@ -1,0 +1,2 @@
+def Witness : Type 0 := Size
+def Body : Type 0 := Sigma (s : Size) Witness

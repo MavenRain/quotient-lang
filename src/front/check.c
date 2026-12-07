@@ -21,7 +21,57 @@
 #define NO_FAMILY UINT32_MAX
 #define NO_DEF UINT32_MAX
 
-#define FAIL(c, code, ...) diag_fail((c)->m->diag, (code), (c)->m->def, __VA_ARGS__)
+#define FAIL(c, code, ...) diag_fail_at((c)->m->diag, (c)->m->def_span, (code), (c)->m->def, __VA_ARGS__)
+/* As FAIL, with a fix (S13): TEXT replaces SPAN. A NULL text gives no fix. */
+#define FAIL_FIX(c, span, text, code, ...) (diag_fix((c)->m->diag, (span), (text)), FAIL((c), (code), __VA_ARGS__))
+
+/* The span of D. A declaration with no parsed end (front.c builds it by
+   hand) has no span. */
+static Span decl_span(const Decl *d) {
+  return d->line > 0 && d->end_line > 0 ? span_make(d->line, d->col, d->end_line, d->end_col) : span_make(0, 0, 0, 0);
+}
+
+/* The hint of each refusal code of the checker (S13, Q-S13-2 (a)). */
+static const char *const REFUSE_HINTS[][2] = {
+  {"REFUSE_APPEND", "Use a Trace or Blockchain value on the left of ++, or write the append function name."},
+  {"REFUSE_AXIOM", "Replace the axiom with a def and give a proof body."},
+  {"REFUSE_BAG_NONCOMM", "Provide all Bag or Pfin path clauses, and define sigComm with the commutative law for Sig."},
+  {"REFUSE_CELL", "Use FreeMon instead of List in guest code, and keep each domain family to a valid cell or cocell signature."},
+  {"REFUSE_COMMUTE", "Make the two step definitions commute on independent inputs, or add the commute proof definition."},
+  {"REFUSE_DATA", "Remove the family, cofamily, sealed family, or law def from the program, or add a footprint clause to a program family."},
+  {"REFUSE_EQ_UNDECIDABLE", "Remove the boolean equality function on Eff or Blockchain; use Path types for equivalence."},
+  {"REFUSE_FOOTPRINT_DYNAMIC", "Use only b.field, a Nat literal, or a closed def as a key pattern argument."},
+  {"REFUSE_FOOTPRINT_PHASE", "Place all get and Maybe let items before the first set item in the step."},
+  {"REFUSE_FOOTPRINT_READ", "Add the read key pattern to the reads list of the family footprint."},
+  {"REFUSE_FOOTPRINT_SHAPE", "Put the footprint clause on a single unindexed family with no parameters and one constructor."},
+  {"REFUSE_FOOTPRINT_WRITE", "Add the written key pattern to the writes list of the family footprint."},
+  {"REFUSE_HISTORY_WRITE", "Keep each history field unchanged or increase it with natAdd from the input state."},
+  {"REFUSE_KEYSPACE", "Declare keyspace as A1 -> ... -> An -> Key with first-order arguments, and match its arity in patterns."},
+  {"REFUSE_KIT", "Remove the kit item from guest code, or run langc --kit for trusted kit checks."},
+  {"REFUSE_LAW", "Give any definition that uses a law-only name or assumption a Path or Trunc1 return type."},
+  {"REFUSE_MAP", "Use Nat as the Map key type and a first-order type as the Map value type."},
+  {"REFUSE_NAME", "Rename the declaration or constructor so it does not reuse a reserved or earlier name."},
+  {"REFUSE_NOT_IN_DESIGN", "Remove the dropped or unadmitted name and use only names from the design signature."},
+  {"REFUSE_OVERFLOW", "Handle the Maybe Amount result of amountAdd or amountSub with option instead of using it as Amount."},
+  {"REFUSE_PARTIAL", "Replace the partial operation with a total operation that returns Maybe or takes NonZero Nat."},
+  {"REFUSE_REC", "Remove def rec and forward references; express iteration with fold or unfold."},
+  {"REFUSE_SIG", "Give the design slot its required signature type, use first-order data, and do not redefine kernel names."},
+  {"REFUSE_STATE", "Declare at most one state named State with one constructor, no parameters, first-order fields, and Nat history fields."},
+  {"REFUSE_STEP", "Declare at most one step for each footprint family, and add a footprint clause to the family."},
+  {"REFUSE_TIME", "Remove time and clock names; model ordering through state transitions and traces."},
+  {"REFUSE_WITNESS_READ", "Keep Witness, Authorized, and AuthTx out of Body, txid, and footprint families."},
+};
+#define REFUSE_HINT_COUNT (sizeof REFUSE_HINTS / sizeof REFUSE_HINTS[0])
+
+const char *refuse_hint(const char *code) {
+  size_t i;
+  if (code == NULL)
+    return NULL;
+  for (i = 0; i < REFUSE_HINT_COUNT; i++)
+    if (strcmp(REFUSE_HINTS[i][0], code) == 0)
+      return REFUSE_HINTS[i][1];
+  return NULL;
+}
 
 typedef struct Scope Scope;
 struct Scope {
@@ -2840,6 +2890,16 @@ static int kit_head(const Checker *c, const Head *h) {
   return fam != NO_FAMILY && m->families[fam].origin == ORIGIN_KIT;
 }
 
+/* The fix of a REFUSE_CELL name (S13, Q-S13-3 (a)): FreeMon replaces List.
+   The other cons-list names have no one-token fix. */
+static const char *fix_cell_text(const Term *head) {
+  return strcmp(head->name, "List") == 0 ? "FreeMon" : NULL;
+}
+
+static Span fix_name_span(const Term *head) {
+  return span_make(head->line, head->col, head->line, head->col + (int)strlen(head->name));
+}
+
 /* Name resolution order: locals (the innermost first), definitions,
    families, constructors, projections, core names. */
 static int resolve_head(Checker *c, const Term *head, Head *h) {
@@ -2850,7 +2910,7 @@ static int resolve_head(Checker *c, const Term *head, Head *h) {
   if (!find_known(c, head->name, h))
     return unknown_name(c, head->name);
   if (guest(c) && h->kind == HEAD_BUILTIN && h->builtin->vis == VIS_CELL)
-    return FAIL(c, "REFUSE_CELL", "%s is a cons-list name, not a cell monad; a guest program uses FreeMon of domain/domain.lang (rule R1)", head->name);
+    return FAIL_FIX(c, fix_name_span(head), fix_cell_text(head), "REFUSE_CELL", "%s is a cons-list name, not a cell monad; a guest program uses FreeMon of domain/domain.lang (rule R1)", head->name);
   return guest(c) && kit_head(c, h) ? kit_refused(c, head->name) : 1;
 }
 
@@ -3910,6 +3970,7 @@ static int check_family(Checker *c, const Decl *d) {
     m->ctor_count = first_ctor;
     for (s = 0; s < count; s++) {
       m->def = d[s].name;
+      m->def_span = decl_span(&d[s]);
       if (s > 0u && (!kernel_sig(c, &d[s]) || !name_free(c, d[s].name)))
         return 0;
       if (!header_order(c, d, s, count) || !check_header(c, &d[s], first + s, first, count, universes[s]))
@@ -3922,6 +3983,7 @@ static int check_family(Checker *c, const Decl *d) {
         const FamilyInfo *f = &m->families[first + s];
         size_t i;
         m->def = d[s].name;
+        m->def_span = decl_span(&d[s]);
         c->scope = NULL;
         c->env = NULL;
         c->level = 0;
@@ -4617,6 +4679,47 @@ static int program_type(Checker *c, const char *name, const Value *tv) {
   return bit != m->def_count && cod != NULL && conv_values(m, c->level + 2u, cod, m->defs[bit].type);
 }
 
+/* The fix of a REFUSE_SIG signature failure (S13, Q-S13-3 (a)): the
+   required type replaces the type that the program gives. */
+static Span fix_type_span(const Decl *d) {
+  return span_make(d->type_line, d->type_col, d->type_end_line, d->type_end_col);
+}
+
+static const char *const SIG_FIXES[][2] = {
+  {"nodeEq", "Node -> Node -> Sum Unit Unit"},
+  {"quorum", "Pfin Node -> Sum Unit Unit"},
+  {"signs", "Node -> Body -> Sig -> Sum Unit Unit"},
+  {"valZero", "Val"},
+  {"storeLeaf", "Key -> Val -> Digest"},
+  {"nodeDigest", "Digest -> Digest -> Digest"},
+  {"emptyDigest", "Digest"},
+  {"outRefEq", "OutRef -> OutRef -> Flag"},
+  {"outRefLe", "OutRef -> OutRef -> Flag"},
+  {"utxoLeaf", "OutRef -> Output -> Digest"},
+  {"sigIsSet", "isSet Sig"},
+  {"sigOne", "Sig"},
+  {"sigMul", "Sig -> Sig -> Sig"},
+  {"sigAssoc", "(x : Sig) -> (y : Sig) -> (z : Sig) -> Path Sig (sigMul (sigMul x y) z) (sigMul x (sigMul y z))"},
+  {"sigUnitL", "(x : Sig) -> Path Sig (sigMul sigOne x) x"},
+  {"witnessOk", "Body -> Witness -> Sum Unit Unit"},
+};
+
+/* NULL when D has no written type, or when the name has no fixed type
+   text. */
+static const char *fix_slot_text(const Decl *d, const SigRow *row) {
+  size_t i;
+  if (d->type == NULL || d->type_line == 0)
+    return NULL;
+  if (row->kind == SIG_SLOT)
+    return "Type 0";
+  if (out_ref_proof_row(d->name) != OUT_REF_PROOF_COUNT)
+    return OUT_REF_PROOFS[out_ref_proof_row(d->name)][1];
+  for (i = 0; i < sizeof SIG_FIXES / sizeof SIG_FIXES[0]; i++)
+    if (strcmp(SIG_FIXES[i][0], d->name) == 0)
+      return SIG_FIXES[i][1];
+  return NULL;
+}
+
 /* A program definition of a slot must have the type Type 0, and a
    first-order slot must be first-order data. The slot Body must not
    mention a witness name (law L5). A program name with a kernel-fixed
@@ -4634,7 +4737,7 @@ static int check_sig(Checker *c, const Decl *d, const Value *tv, const Core *bod
   switch (SIGNATURE[i].kind) {
   case SIG_SLOT:
     if (!conv_values(c->m, c->level, tv, val_univ(c->m, 0u)))
-      return FAIL(c, "REFUSE_SIG", "the slot %s must have the type Type 0 (PLAN section 4)", d->name);
+      return FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "the slot %s must have the type Type 0 (PLAN section 4)", d->name);
     if (strcmp(d->name, "Sig") == 0 && !program_defines(c, "sigComm"))
       return FAIL(c, "REFUSE_BAG_NONCOMM", "agg at Bag Sig needs sigComm, the commutative clause (law L1, O2): the program does not define sigComm (PLAN section 4, USER ruling Q-S4-4 (a))");
     if (strcmp(d->name, "Body") == 0 && mentions_witness(c->m, body))
@@ -4646,22 +4749,22 @@ static int check_sig(Checker *c, const Decl *d, const Value *tv, const Core *bod
     if (strcmp(d->name, "sigComm") == 0)
       return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_BAG_NONCOMM", "agg at Bag Sig needs sigComm, the commutative clause (law L1, O2): sigComm must have the type (x : Sig) -> (y : Sig) -> Path Sig (sigMul x y) (sigMul y x) (PLAN section 4, USER rulings Q-S4-4 (a) and Q-S4-6 (a))");
     if (strcmp(d->name, "nodeEq") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "nodeEq must have the type Node -> Node -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "nodeEq must have the type Node -> Node -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
     if (strcmp(d->name, "quorum") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "quorum must have the type Pfin Node -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "quorum must have the type Pfin Node -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
     if (strcmp(d->name, "signs") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "signs must have the type Node -> Body -> Sig -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "signs must have the type Node -> Body -> Sig -> Sum Unit Unit (PLAN section 4, USER rulings Q-S4-5 (a) and Q-S4-6 (a))");
     if (strcmp(d->name, "valZero") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "valZero must have the type Val: storeState gives valZero for a missing key (USER ruling Q-S8-2 (a))");
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "valZero must have the type Val: storeState gives valZero for a missing key (USER ruling Q-S8-2 (a))");
     if (strcmp(d->name, "storeLeaf") == 0 || strcmp(d->name, "nodeDigest") == 0 || strcmp(d->name, "emptyDigest") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "%s must have its Merkle type: storeLeaf : Key -> Val -> Digest, nodeDigest : Digest -> Digest -> Digest and emptyDigest : Digest (USER ruling Q-S8-3 (b))", d->name);
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have its Merkle type: storeLeaf : Key -> Val -> Digest, nodeDigest : Digest -> Digest -> Digest and emptyDigest : Digest (USER ruling Q-S8-3 (b))", d->name);
     if (strcmp(d->name, "outRefEq") == 0 || strcmp(d->name, "outRefLe") == 0 || strcmp(d->name, "utxoLeaf") == 0)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "%s must have its UTxO type: outRefEq : OutRef -> OutRef -> Flag, outRefLe : OutRef -> OutRef -> Flag and utxoLeaf : OutRef -> Output -> Digest (USER rulings Q-S8-5 (a) and Q-S8-6 (a))", d->name);
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have its UTxO type: outRefEq : OutRef -> OutRef -> Flag, outRefLe : OutRef -> OutRef -> Flag and utxoLeaf : OutRef -> Output -> Digest (USER rulings Q-S8-5 (a) and Q-S8-6 (a))", d->name);
     if (out_ref_proof_row(d->name) != OUT_REF_PROOF_COUNT)
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "%s must have the type %s: the type of its key lemma (kernel/key-eq.lang) with OutRef for Key, outRefEq for keyEq and outRefLe for keyLe, after the program defs OutRef, outRefEq and outRefLe (USER ruling Q-S8-10 (a))", d->name, OUT_REF_PROOFS[out_ref_proof_row(d->name)][1]);
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type %s: the type of its key lemma (kernel/key-eq.lang) with OutRef for Key, outRefEq for keyEq and outRefLe for keyLe, after the program defs OutRef, outRefEq and outRefLe (USER ruling Q-S8-10 (a))", d->name, OUT_REF_PROOFS[out_ref_proof_row(d->name)][1]);
     if (sig_arg_name(d->name))
-      return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "%s must have the type of its bagFold argument at Sig, after the earlier bagFold arguments (PLAN section 4, USER rulings Q-S4-4 (a) and Q-S4-6 (a))", d->name);
-    return program_type(c, d->name, tv) ? 1 : FAIL(c, "REFUSE_SIG", "witnessOk must have the type Body -> Witness -> Sum Unit Unit (PLAN section 4, USER ruling Q-S4-6 (a))");
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type of its bagFold argument at Sig, after the earlier bagFold arguments (PLAN section 4, USER rulings Q-S4-4 (a) and Q-S4-6 (a))", d->name);
+    return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "witnessOk must have the type Body -> Witness -> Sum Unit Unit (PLAN section 4, USER ruling Q-S4-6 (a))");
   case SIG_DEFINED:
     break;
   }
@@ -4853,7 +4956,7 @@ static int check_state(Checker *c, const Decl *d) {
   const Env *env = c->env;
   uint32_t j;
   if (m->has_state)
-    return FAIL(c, "REFUSE_STATE", "a program can declare one state only");
+    return FAIL_FIX(c, c->m->def_span, "", "REFUSE_STATE", "a program can declare one state only");
   if (strcmp(d->name, "State") != 0)
     return FAIL(c, "REFUSE_STATE", "the state type must have the name State, found %s", d->name);
   if (d->param_count != 0u || d->ctor_count != 1u || d->index != NULL)
@@ -5186,12 +5289,14 @@ static void checker_reset(Checker *c, size_t index, const char *name) {
   c->fold_targets = NULL;
   c->elim_motive = NULL;
   c->m->def = name;
+  c->m->def_span = decl_span(&c->decls->items[index]);
 }
 
 /* A declaration that a cofamily elaborates to: a fresh context, then rule
    R4 on its name (check_def does not check it). */
 static int check_generated(Checker *c, const Decl *d) {
   checker_reset(c, c->decl_index, d->name);
+  c->m->def_span = decl_span(d);
   if (!name_free(c, d->name))
     return 0;
   return d->kind == DECL_FAMILY ? check_family(c, d) : check_def(c, d);
@@ -5683,7 +5788,7 @@ static int step_check(Checker *c, const Decl *d) {
     return FAIL(c, "REFUSE_STEP", "the family %s has no footprint clause; a step is for a footprint family (Q-S5-10 (a), Q-S5-20 (a))", d->name);
   for (i = 0; i < at; i++) {
     if (ds->items[i].kind == DECL_STEP && ds->items[i].name != NULL && strcmp(ds->items[i].name, d->name) == 0)
-      return FAIL(c, "REFUSE_STEP", "the family %s has a second step; a family has one step (Q-S5-20 (a))", d->name);
+      return FAIL_FIX(c, c->m->def_span, "", "REFUSE_STEP", "the family %s has a second step; a family has one step (Q-S5-20 (a))", d->name);
   }
   recs = arena_alloc(m->arena, (s->item_count + 1u) * sizeof *recs);
   if (recs == NULL)
@@ -6033,6 +6138,15 @@ static int check_commute_leaf(Checker *c, const Decl *d) {
   return diag_fail(c->m->diag, "REFUSE_COMMUTE", "commute", "the steps of %s and %s do not commute: at f : %s and g : %s, ind (body%s f) (body%s g) is not flagNo and effSeq (step (body%s f)) (step (body%s g)) does not convert to effSeq (step (body%s g)) (step (body%s f)); write the slot def commute%s%s : (f : %s) -> (g : %s) -> (s : State) -> Path (Maybe State) (effSeq (step (body%s f)) (step (body%s g)) s) (effSeq (step (body%s g)) (step (body%s f)) s) (USER ruling Q-S6-12 (b))", f, g, f, g, f, g, f, g, g, f, f, g, f, g, f, g, g, f);
 }
 
+/* The span of the program declaration NAME, or no span (S13). */
+static Span find_program_decl_span(const DeclList *decls, const char *name) {
+  size_t i;
+  for (i = 0; i < decls->count; i++)
+    if (decls->items[i].origin == ORIGIN_PROGRAM && decls->items[i].name != NULL && strcmp(decls->items[i].name, name) == 0)
+      return decl_span(&decls->items[i]);
+  return span_make(0, 0, 0, 0);
+}
+
 /* The slot check com#slotN := commute<F><G> (USER ruling Q-S6-12 (b)): a
    slot with another type gives TYPE_MISMATCH at the slot. */
 static int check_commute_slot(Checker *c, const Decl *d) {
@@ -6054,8 +6168,8 @@ static int check_commute_slot(Checker *c, const Decl *d) {
     return !c->m->diag->set;
   c->m->diag->set = 0;
   if (h)
-    return diag_fail(c->m->diag, "TYPE_MISMATCH", slot, "the slot %s must have the type (f : %s) -> (g : %s) -> (h : Path Flag (ind (body%s f) (body%s g)) flagYes) -> (s : State) -> Path (Maybe State) (effSeq (step (body%s f)) (step (body%s g)) s) (effSeq (step (body%s g)) (step (body%s f)) s) (USER ruling Q-S6-12 (b))", slot, f, g, f, g, f, g, g, f);
-  return diag_fail(c->m->diag, "TYPE_MISMATCH", slot, "the slot %s must have the type (f : %s) -> (g : %s) -> (s : State) -> Path (Maybe State) (effSeq (step (body%s f)) (step (body%s g)) s) (effSeq (step (body%s g)) (step (body%s f)) s) (USER ruling Q-S6-12 (b))", slot, f, g, f, g, g, f);
+    return diag_fail_at(c->m->diag, find_program_decl_span(c->decls, slot), "TYPE_MISMATCH", slot, "the slot %s must have the type (f : %s) -> (g : %s) -> (h : Path Flag (ind (body%s f) (body%s g)) flagYes) -> (s : State) -> Path (Maybe State) (effSeq (step (body%s f)) (step (body%s g)) s) (effSeq (step (body%s g)) (step (body%s f)) s) (USER ruling Q-S6-12 (b))", slot, f, g, f, g, f, g, g, f);
+  return diag_fail_at(c->m->diag, find_program_decl_span(c->decls, slot), "TYPE_MISMATCH", slot, "the slot %s must have the type (f : %s) -> (g : %s) -> (s : State) -> Path (Maybe State) (effSeq (step (body%s f)) (step (body%s g)) s) (effSeq (step (body%s g)) (step (body%s f)) s) (USER ruling Q-S6-12 (b))", slot, f, g, f, g, g, f);
 }
 
 /* The check of one decl: the ind placeholder, a commute leaf or slot
@@ -6070,7 +6184,9 @@ static int check_site(Checker *c, const Decl *d) {
   return check_decl(c, d);
 }
 
-int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, CheckMode mode) {
+/* The check of DECLS into M. STOP gets the index of the declaration that
+   failed, or the count of DECLS when all of them are typed (S13). */
+static int check_decls(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, CheckMode mode, size_t *stop) {
   Checker c;
   size_t ctors = 0;
   size_t extra = 0;
@@ -6079,6 +6195,7 @@ int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, C
   m->arena = arena;
   m->diag = diag;
   m->fuel = EVAL_FUEL_STEPS;
+  *stop = 0;
   /* A cofamily with F fields elaborates to at most 2F + 4 definitions, one
      family and F + 1 constructors (S4). */
   for (i = 0; i < decls->count; i++) {
@@ -6105,17 +6222,100 @@ int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, C
   c.mode = mode;
   for (i = 0; i < decls->count; i++) {
     checker_reset(&c, i, decls->items[i].name);
+    *stop = i;
     if (!check_site(&c, &decls->items[i]))
       return 0;
     /* The other sorts of a block are checked with its first sort (S6). */
     i += decls->items[i].kind == DECL_FAMILY && decls->items[i].block_count > 1u ? decls->items[i].block_count - 1u : 0u;
   }
+  /* All the declarations are typed before the Ind matrix (S13). */
+  *stop = decls->count;
   /* The Ind matrix of the footprint families (S5 unit 5), when the def
      ind did not make it (Q-S6-11 (a)). */
   if (!m->ind.built && !ind_matrix(&c))
     return 0;
   m->def = NULL;
+  m->def_span = span_make(0, 0, 0, 0);
   return 1;
+}
+
+int check_program(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, CheckMode mode) {
+  size_t stop;
+  return check_decls(arena, decls, m, diag, mode, &stop);
+}
+
+/* S13: the law rule of the progress counts. A law is a program def whose
+   type ends in a Path. law_value is the rule on a typed def. law_syntax is
+   the rule on the syntax of a program def that the check did not type:
+   after the Pi binders, the head of the codomain is Path or PathP, and no
+   binder of the type binds that name. law_syntax does not evaluate: it
+   misses a type that ends in a Path only through a def, and it counts a
+   type that has an error. A Trunc1 codomain is not a law. */
+typedef struct LawBound {
+  const char *name;
+  const struct LawBound *next;
+} LawBound;
+
+static int law_bound(const LawBound *b, const char *name) {
+  return b != NULL && (strcmp(b->name, name) == 0 || law_bound(b->next, name));
+}
+
+static int law_syntax(const LawBound *b, const Term *t) {
+  const Term *h = t;
+  LawBound inner;
+  if (t != NULL && t->kind == TERM_PI) {
+    inner.name = t->name;
+    inner.next = b;
+    return law_syntax(t->name != NULL ? &inner : b, t->right);
+  }
+  while (h != NULL && h->kind == TERM_APP && h->left != NULL)
+    h = h->left;
+  return h != NULL && h->kind == TERM_VAR && h->name != NULL && !law_bound(b, h->name) &&
+         (strcmp(h->name, "Path") == 0 || strcmp(h->name, "PathP") == 0);
+}
+
+static int law_value(Machine *m, const Value *t, uint32_t level) {
+  const Value *cod;
+  if (t == NULL || t->kind != VAL_PI)
+    return t != NULL && t->kind == VAL_PATHP;
+  cod = t->body != NULL ? closure_apply(m, t, val_var(m, level)) : t->arg;
+  return law_value(m, cod, level + 1u);
+}
+
+int check_program_progress(Arena *arena, const DeclList *decls, Machine *m, Diag *diag, CheckMode mode, CheckProgress *progress) {
+  size_t stop;
+  int ok = check_decls(arena, decls, m, diag, mode, &stop);
+  const char *def = m->def;
+  Span def_span = m->def_span;
+  uint64_t fuel = m->fuel;
+  size_t j;
+  uint32_t k;
+  memset(progress, 0, sizeof *progress);
+  for (j = 0; j < decls->count; j++) {
+    progress->parsed += decls->items[j].origin == ORIGIN_PROGRAM;
+    progress->typed += decls->items[j].origin == ORIGIN_PROGRAM && j < stop;
+  }
+  if (diag_oom(diag))
+    return 0;
+  /* Evaluating law types uses fresh fuel and can exhaust the arena.
+     Keep the original refusal unless the law count runs out of memory. */
+  Diag keep = *diag;
+  diag_init(diag);
+  for (k = 0; k < m->def_count && !diag->set; k++) {
+    m->def = m->defs[k].name;
+    m->fuel = EVAL_FUEL_STEPS;
+    progress->laws_discharged += m->defs[k].origin == ORIGIN_PROGRAM && m->defs[k].name != NULL && law_value(m, m->defs[k].type, 0u);
+  }
+  int counted = !diag->set;
+  if (counted || (!ok && !diag_oom(diag)))
+    *diag = keep;
+  m->def = def;
+  m->def_span = def_span;
+  m->fuel = fuel;
+  progress->laws_total = progress->laws_discharged;
+  for (j = stop; j < decls->count; j++)
+    progress->laws_total += decls->items[j].origin == ORIGIN_PROGRAM && decls->items[j].kind == DECL_DEF && law_syntax(NULL, decls->items[j].type);
+  return ok && counted;
 }
 
 int entry_of(Machine *m, const Value *type, Entry *out) {

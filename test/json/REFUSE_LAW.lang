@@ -1,0 +1,7 @@
+def Key : Type 0 := Size
+def Val : Type 0 := Size
+def Digest : Type 0 := Size
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => sz0
+def nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => sz0
+def emptyDigest : Digest := sz0
+def bad : (a : Digest) -> (b : Digest) -> (c : Digest) -> (d : Digest) -> Path Digest (nodeDigest a b) (nodeDigest c d) -> Prod (Path Digest a c) (Path Digest b d) := nodeDigestInj

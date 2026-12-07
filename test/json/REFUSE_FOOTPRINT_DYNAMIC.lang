@@ -1,0 +1,2 @@
+keyspace Bal : Size -> Key
+family Pay := mk (from : Size) footprint b reads [Bal(c.from)] writes [Bal(b.from)]

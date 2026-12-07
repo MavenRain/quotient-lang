@@ -3,6 +3,7 @@
 #ifndef QUOTIENT_FRONT_JSON_H
 #define QUOTIENT_FRONT_JSON_H
 
+#include "front/check.h"
 #include "front/core.h"
 
 typedef struct {
@@ -33,5 +34,12 @@ void core_reach(const Machine *m, const Core *t, unsigned char *seen);
 /* Writes the v1 JSON report of M and DECLS (source path FILE) as one compact
    line with no trailing newline. Returns 1, or 0 after a diagnostic. */
 int report_json(const Machine *m, const DeclList *decls, const char *file, Out *out);
+
+/* Writes the v1 line of `langc check --json` (S13 u3, Q-S13-2 (a) and
+   Q-S13-3 (a)) as one compact line with no trailing newline. M is the
+   checked machine after a pass, or NULL after a refusal. DIAG is the failure
+   of a refusal, and FILE is the path of its spans. Returns 1, or 0 after a
+   diagnostic in the sink of OUT. */
+int check_json_write(const Machine *m, const char *file, const Diag *diag, const CheckProgress *progress, Out *out);
 
 #endif

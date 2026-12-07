@@ -79,16 +79,15 @@ build/langc build PROG -o OUT [--runtime]
 ```
 
 - `check` prints `ok`, or refuses the program.
-- `check PROG --json` prints one line of JSON for an accepted program,
-  for example the line of `--kit check examples/incl-sound.lang --json`:
-  `{"ok":true,"axioms":["nodeDigestInj","storeLeafInj","nodeNotEmpty"]}`.
-  The `axioms` list gives each O3 row (a hash assumption of PLAN O3, with
-  no body) that a program definition uses, directly or through other
-  definitions. The list is in definition order, not in the order of the
-  uses. Only the bodies of the definitions count: a name in the declared
-  type of a definition is not a use. When no definition uses an O3 row,
-  the list is empty. `--json` must come after `PROG`. A refused program
-  gives the diagnostic on stderr and no JSON.
+- `check --json PROG` (or `check PROG --json`) prints one compact JSON
+  line on stdout and nothing on stderr (schema version `1`, specified in
+  `docs/CHECK-JSON.md`). An accepted program exits 0 with `ok: true`,
+  empty `diagnostics`, `progress` counts, `axioms` (reached O1 and O3
+  assumptions in definition order), and `assumptions`. A refused program
+  exits 1 with `ok: false`, one diagnostic (`code`, `message`, `span`,
+  `hint`, `fix`), `progress`, and empty `axioms` and `assumptions`.
+  Usage, I/O, and OOM errors exit 2 with the text diagnostic on stderr
+  and empty stdout.
 - `eval` prints the normal form of `NAME`. Each argument is a decimal
   number. An entry has no trap (see "No traps").
 - `ir` prints the first-order IR. It has one `func` for each entry.

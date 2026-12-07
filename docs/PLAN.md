@@ -17,7 +17,22 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S12 DONE (2026-12-05): A1. `langc [--kit] fmt PROG [--check]`
+Status: S13 DONE (2026-12-06): A2. `langc [--kit] check [--json] PROG`
+(and `PROG --json`) prints one compact v1 JSON line to stdout from
+`src/front/json.c` and `src/front/json.h` on exit 0 (accepted) or 1
+(refused) with empty stderr, and writes text diagnostics to stderr on
+exit 2 (`USAGE`, `IO`, `IO_SIZE`, `OOM` or write error), with its schema
+in `docs/CHECK-JSON.md`. Each result gives `version`, `ok`,
+`diagnostics` (`code`, `message`, `span`, ASD-STE100 `hint` for all 27
+`REFUSE_*` codes, and deterministic `fix` edits), `progress` (`parsed`,
+`typed`, `laws_discharged`, `laws_total`), `axioms` (O3 before O1) and
+`assumptions` (O1 to O3 via `assumptions_json`). `test/json/` holds 34
+golden rows and 31 `.fix` edits, `build/fronttool` adds `fix` mode and C
+unit tests, and `build/reporttool` cross-checks `langc report` against
+`langc check --json` across all 81 examples and 5 valid demos. The gate
+json block checks 34 json rows, 27 of 27 refusal codes, 31 fixes, 9
+usage/io rows and the `docs/CHECK-JSON.md` golden fence.
+S12 DONE (2026-12-05): A1. `langc [--kit] fmt PROG [--check]`
 prints checked programs to stdout from `src/front/fmt.c` and
 `src/front/fmt.h` (exit 0 when written or canonical under `--check`, 1
 when non-canonical under `--check` with no output, 2 on refusal). Full
@@ -88,8 +103,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S13 (A2:
-`langc check --json`).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S14 (A4:
+`langc mcp`).
 
 ## 1. Rulings
 
@@ -422,7 +437,11 @@ Assumptions (named, never proved in the language):
   program axiom keeps REFUSE_AXIOM (rule R2).
 
 `langc check --json` counts each discharged law and lists O1 to O3 as
-assumptions (A2).
+assumptions (A2; S13 DONE: `version` 1, `progress` counts `parsed`,
+`typed`, `laws_discharged` and `laws_total`, `axioms` lists reached
+`OP_AXIOM` symbols in def order O3 before O1, and `assumptions` reuses
+`assumptions_json` for O1 to O3 on `ok: true` with `[]` on refusal;
+Q-S13-2 (a), Q-S13-3 (a)).
 
 ## 7. Refusal names (proposals until their slice)
 
@@ -591,7 +610,7 @@ row_count: uleb
 | Item | Request words | Plan |
 |---|---|---|
 | A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 DONE: `langc [--kit] fmt PROG [--check]` (`src/front/fmt.c`, `fmt.h`), stdout only, exit 0, 1 or 2; comments at column 0 above the decl; the sugar spellings win; goldens and `refused.txt` in `test/fmt/`, `test/fmttool.c` and the gate fmt block (Q-S12-1 (a) to Q-S12-4 (a)) |
-| A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 |
+| A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 DONE: `langc [--kit] check [--json] PROG` and `PROG --json` (`src/front/json.[ch]`, `src/main.c`), stdout compact JSON on exit 0 or 1, stderr text on exit 2; spans and `diag_fix` in `base.[ch]`, `lexer.c`, `parser.c`, `check.[ch]`; `hint` for all 27 `REFUSE_*` codes; `docs/CHECK-JSON.md`, `test/json/` (34 rows, 31 `.fix`), `fronttool fix`, `reporttool` cross-check and the gate json block (Q-S13-1 (a) to Q-S13-4 (a)) |
 | A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 |
 | A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 |
 | A5 | AGENTS.md and a README when-to-use table | this seed has both; the final form at S15 |
@@ -644,7 +663,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S10b | T1 part 3: `quotientd`: BLS12-381; N6 (`rejected badSig`). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 0 failures). Mutants: 12 of 12 KILLED. |
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 0 failures). Mutants: 18 of 18 KILLED. |
 | S12 | A1: canonical forms and `langc fmt`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 0 failures). Mutants: 6 of 6 KILLED. |
-| S13 | A2: `langc check --json`. | |
+| S13 | A2: `langc check --json`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 0 failures). Mutants: 9 of 9 KILLED (8 mutants, M6a and M6b). |
 | S14 | A4: `langc mcp`. | |
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | |
 | S16 | A6: the token comparison. | |
@@ -1285,9 +1304,10 @@ recommendation (a).
   (S10): no SPEC.md edit at the S10 close.
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
   S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a);
-  S12 close, Q-S12-5 (a)) edits docs/PLAN.md only. SPEC.md, STATUS.md,
-  VALIDATION.md and README.md are behind, for a later docs slice (S11
-  u5 added docs/REPORT-JSON.md).
+  S12 close, Q-S12-5 (a); S13 close, Q-S13-5 (a)) edits docs/PLAN.md
+  only. SPEC.md, STATUS.md, VALIDATION.md and README.md are behind, for
+  a later docs slice (S11 u5 added docs/REPORT-JSON.md; S13 u4 added
+  docs/CHECK-JSON.md).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1584,3 +1604,56 @@ recommendation (a).
   in S10b and S11: part 1 before the gate (X7, section 5.2, A1, the
   Q-S10-55 note and these rows), and part 2 after the gate (Status, Next
   S13 and the S12 row counts from the close gate).
+- Q-S13-1: the check --json CLI. RULED (a) by the USER, 2026-12-05
+  (S13 s1): accept both `langc [--kit] check --json PROG` and
+  `langc [--kit] check PROG --json` (usage prints `langc [--kit] check
+  [--json] PROG`). Exit 0 (accepted) or 1 (lex, parse or check refusal)
+  writes one compact JSON line and a newline on stdout and nothing on
+  stderr. Exit 2 (`USAGE`, `IO`, `IO_SIZE`, `OOM` or stdout write error
+  with `SIGPIPE` ignored and `fflush` checked) writes nothing on stdout
+  and the text diagnostic on stderr.
+- Q-S13-2: the check --json top-level schema. RULED (a) by the USER,
+  2026-12-05 (S13 s1): quotient-native v1 schema via `src/front/json.c`
+  `Out` (fixed compact key order, no JCS re-parse): `version` 1, `ok`,
+  `diagnostics`, `progress`, `axioms` and `assumptions`. On `ok: true`,
+  `diagnostics` is `[]`, `axioms` holds reached `OP_AXIOM` symbols in
+  def order (O3 before O1) and `assumptions` reuses `assumptions_json`
+  (O1 to O3). On `ok: false`, `axioms` and `assumptions` are `[]`.
+  `test/reporttool.c` and `test/gate.sh` cross-check `langc report` and
+  `langc check --json` on all 81 examples and 5 valid demos.
+- Q-S13-3: diagnostic fields, spans, progress and fixes. RULED (a) by
+  the USER, 2026-12-05 (S13 s1): `diagnostics` holds 0 or 1 object with
+  keys `code`, `message` (`"DEF: MSG"`), `span` (1-based line and byte
+  col, exclusive `end_col`, or `null` if line 0; token span for lex and
+  parse, decl span with `Decl.end_col` for check), `hint` (non-empty
+  ASD-STE100 string for every `REFUSE_*` code, `null` otherwise) and
+  `fix` (`{"span":...,"text":...}` at deterministic single-span sites
+  `LEX_CHAR`, `REFUSE_CELL`, `REFUSE_SIG`, `REFUSE_STATE` and
+  `REFUSE_STEP`, else `null`). `progress` counts program decls only
+  (`parsed`, `typed`, `laws_discharged`, `laws_total`; all 0 on lex or
+  parse failure).
+- Q-S13-4: the test suite, tools, mutants and docs. RULED (a) by the
+  USER, 2026-12-05 (S13 s1): goldens in `test/json/` (`.lang`, `.json`,
+  `.fix` for each refused row) covering all 27 `REFUSE_*` codes of
+  `src/front/check.c` plus `ok`, `kit`, `ok-laws`, `LEX_CHAR`,
+  `PARSE_EXPECT`, `TYPE_MISMATCH` and `TYPE_MISMATCH.after`; extend
+  `test/fronttool.c` (`fix` mode and C unit tests) and
+  `test/reporttool.c` with no new Makefile target; gate json block
+  prints `json rows`, `json refusal codes`, `json fixes` and `json
+  usage/io`; add `docs/CHECK-JSON.md` and update `docs/PLAN.md` only.
+- Q-S13-5: the S13 close docs scope. RULED (a) by the USER, 2026-12-06
+  (S13 s9): the S13 close edits `docs/PLAN.md` only, and the Q-S10-55
+  (a) line also names S13 and notes `docs/CHECK-JSON.md` added in u4
+  (`SPEC.md`, `STATUS.md`, `VALIDATION.md` and `README.md` stay behind
+  for a later docs slice).
+- Q-S13-6: the S13 close mutant set. RULED (a) by the USER, 2026-12-06
+  (S13 s9): `W/s13/mutants-close.py` runs all 9 u5 rows (M1 to M5, M6a,
+  M6b, M7 and M8 across `base.c`, `check.c`, `json.c` and `main.c`)
+  again in an isolated copy of the repo after the close gate, only when
+  the gate is EXIT 0 with 0 failures and the same counts.
+- Q-S13-7: the S13 close PLAN.md split. RULED (a) by the USER,
+  2026-12-06 (S13 s9): the S13 close edits `docs/PLAN.md` in 2 parts as
+  in S10b, S11 and S12: part 1 before the gate (section 6 O1/O3 and A2
+  note, section 9 A2, the Q-S10-55 note and these rows), and part 2
+  after the gate (Status, Next S14 and the S13 row counts from the
+  close gate).

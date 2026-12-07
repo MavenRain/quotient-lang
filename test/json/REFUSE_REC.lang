@@ -1,0 +1,2 @@
+def early : Size := late
+def late : Size := sz0
