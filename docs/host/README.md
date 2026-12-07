@@ -94,6 +94,9 @@ build/langc build PROG -o OUT [--runtime]
 - `abi` prints the name of each entry, one for each line.
 - `build` writes the Wasm module to `OUT`. On this target, `--runtime`
   gives the same bytes.
+- `mcp` (`build/langc [--kit] mcp`) gives the verbs `check --json`, `fmt`
+  and `report` to an agent as 3 MCP tools on stdin and stdout
+  (`docs/MCP.md`).
 
 The exit status is 0 for success, 1 for a refused program and 2 for a
 usage or IO error. A diagnostic on stderr has the form

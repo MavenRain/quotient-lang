@@ -1614,6 +1614,133 @@ echo "json fixes: $jfixes passed"
 echo "json usage/io: $jio passed"
 # json rows: end
 
+# mcp rows: begin
+# S14 A4 (Q-S14-7 (a), port of permit-lang 279f3c2 test/gate.sh L686-784).
+# Each test/mcp/NAME.in is a row: build/mcptool runs `langc mcp` (`langc --kit
+# mcp` when NAME starts with kit-) with NAME.in on stdin. The stdout equals
+# test/mcp/NAME.out byte for byte, the stderr is empty and the exit is 0.
+# build/mcptool exits 1 on each of 3 bad inputs: a changed .out, a missing
+# .out and no rows (its FAIL lines go to $tmp, not to the log). The rows call
+# each of the 3 tools (check, fmt, report). A line of 1048577 bytes
+# (MCP_LINE_MAX_BYTES of src/mcp.h, plus 1) gets the -32700 reply with id
+# null, and the ping on the next line gets its reply. Each tool output equals
+# the CLI stdout byte for byte.
+status=0
+build/mcptool test/mcp/*.in || status=$?
+[ "$status" -eq 0 ] || { echo "FAIL mcp: build/mcptool exit $status"; fail=$((fail + 1)); }
+mkdir -p "$tmp/neg"
+cp test/mcp/lifecycle.in test/mcp/lifecycle.out "$tmp/neg/"
+printf x >>"$tmp/neg/lifecycle.out"
+neg=0
+status=0
+build/mcptool "$tmp/neg/lifecycle.in" >"$tmp/neg.out" 2>&1 || status=$?
+if [ "$status" -eq 1 ]; then
+  neg=$((neg + 1))
+else
+  echo "FAIL mcp negative changed .out: exit $status"
+  fail=$((fail + 1))
+fi
+cp test/mcp/lifecycle.out "$tmp/neg/lifecycle.out"
+cp test/mcp/lifecycle.in "$tmp/neg/kit-lifecycle.in"
+status=0
+build/mcptool "$tmp/neg/lifecycle.in" "$tmp/neg/kit-lifecycle.in" >"$tmp/neg.out" 2>&1 || status=$?
+if [ "$status" -eq 1 ]; then
+  neg=$((neg + 1))
+else
+  echo "FAIL mcp negative missing .out: exit $status"
+  fail=$((fail + 1))
+fi
+status=0
+build/mcptool >"$tmp/neg.out" 2>&1 || status=$?
+if [ "$status" -eq 1 ]; then
+  neg=$((neg + 1))
+else
+  echo "FAIL mcp negative no rows: exit $status"
+  fail=$((fail + 1))
+fi
+echo "mcp negatives: $neg of 3"
+tools=0
+for t in check fmt report; do
+  if rg -qF -- "\"method\":\"tools/call\",\"params\":{\"name\":\"$t\"" test/mcp/*.in; then
+    tools=$((tools + 1))
+  else
+    echo "FAIL mcp tools: no row of test/mcp calls $t"
+    fail=$((fail + 1))
+  fi
+done
+echo "mcp tools: $tools of 3"
+mpre='{"jsonrpc":"2.0","id":8,"method":"ping","params":{"pad":"'
+{
+  printf '%s' "$mpre"
+  head -c $((1048577 - ${#mpre} - 3)) /dev/zero | tr '\0' a
+  printf '"}}\n{"jsonrpc":"2.0","id":9,"method":"ping"}\n'
+} >"$tmp/long.in"
+printf '%s\n' '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}' \
+  '{"jsonrpc":"2.0","id":9,"result":{}}' >"$tmp/long.want"
+mlong=0
+mlen=$(($(head -n 1 "$tmp/long.in" | wc -c)))
+status=0
+build/langc mcp <"$tmp/long.in" >"$tmp/long.out" 2>"$tmp/long.err" || status=$?
+if [ "$mlen" -eq 1048578 ] && [ "$status" -eq 0 ] && cmp -s "$tmp/long.want" "$tmp/long.out" && [ ! -s "$tmp/long.err" ]; then
+  mlong=$((mlong + 1))
+else
+  echo "FAIL mcp long line: line of $mlen bytes, exit $status, or the reply is not $tmp/long.want"
+  fail=$((fail + 1))
+fi
+echo "mcp long line: $mlong of 1"
+build/mcptool --stdio || fail=$((fail + 1))
+mkdir -p "$tmp/mcpcli"
+mcli=0
+for t in check fmt report; do
+  status=0
+  case $t in
+    check) build/langc check --json examples/agg.lang >"$tmp/mcpcli/$t.cli" 2>"$tmp/mcpcli/$t.cerr" || status=$? ;;
+    fmt) build/langc fmt examples/agg.lang >"$tmp/mcpcli/$t.cli" 2>"$tmp/mcpcli/$t.cerr" || status=$? ;;
+    report) build/langc report examples/agg.lang >"$tmp/mcpcli/$t.cli" 2>"$tmp/mcpcli/$t.cerr" || status=$? ;;
+  esac
+  mstatus=0
+  printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{"path":"examples/agg.lang"}}}\n' "$t" |
+    build/langc mcp >"$tmp/mcpcli/$t.mcp" 2>"$tmp/mcpcli/$t.merr" || mstatus=$?
+  od -An -tx1 -v "$tmp/mcpcli/$t.cli" | LC_ALL=C awk '
+    BEGIN {
+      printf "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\""
+      for (i = 0; i < 16; i++) hex[substr("0123456789abcdef", i + 1, 1)] = i
+    }
+    {
+      for (i = 1; i <= NF; i++) {
+        b = hex[substr($i, 1, 1)] * 16 + hex[substr($i, 2, 1)]
+        if (b == 34) printf "\\\""
+        else if (b == 92) printf "\\\\"
+        else if (b == 10) printf "\\n"
+        else if (b == 9) printf "\\t"
+        else if (b < 32) printf "\\u%04x", b
+        else printf "%c", b
+      }
+    }
+    END { printf "\"}],\"isError\":false}}\n" }
+  ' >"$tmp/mcpcli/$t.want"
+  if [ "$status" -eq 0 ] && [ "$mstatus" -eq 0 ] && [ ! -s "$tmp/mcpcli/$t.cerr" ] && [ ! -s "$tmp/mcpcli/$t.merr" ] && cmp -s "$tmp/mcpcli/$t.want" "$tmp/mcpcli/$t.mcp"; then
+    mcli=$((mcli + 1))
+  else
+    echo "FAIL mcp cli equal $t: cli exit $status, mcp exit $mstatus, or MCP text is not the CLI stdout"
+    fail=$((fail + 1))
+  fi
+done
+echo "mcp cli equal: $mcli of 3"
+status=0
+build/langc mcp extra >"$tmp/mcp.uout" 2>"$tmp/mcp.uerr" || status=$?
+if [ "$status" -ne 2 ] || [ -s "$tmp/mcp.uout" ] || ! rg -qF 'USAGE' "$tmp/mcp.uerr"; then
+  echo "FAIL mcp usage: want exit 2 and USAGE on stderr, got $status"
+  fail=$((fail + 1))
+fi
+status=0
+build/langc --kit mcp extra >"$tmp/mcp.uout" 2>"$tmp/mcp.uerr" || status=$?
+if [ "$status" -ne 2 ] || [ -s "$tmp/mcp.uout" ] || ! rg -qF 'USAGE' "$tmp/mcp.uerr"; then
+  echo "FAIL mcp --kit usage: want exit 2 and USAGE on stderr, got $status"
+  fail=$((fail + 1))
+fi
+# mcp rows: end
+
 status=0
 build/langc 2>/dev/null || status=$?
 [ "$status" -eq 2 ] || { echo "FAIL usage: want exit 2, got $status"; fail=$((fail + 1)); }

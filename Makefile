@@ -5,17 +5,19 @@
 # build/shatool checks it (S10 u3).
 # node/quotientd.c is the batch node: build/quotientd (S10 u4).
 # node/bls12381.c is the BLS12-381 field code; build/blstool checks it (S10b u2).
+# src/mcp.c is the MCP stdio server of langc mcp; build/mcptool runs its rows (S14 u2).
 TCC ?= tcc
 CC ?= cc
 CFLAGS = -std=c99 -Wall -Werror -Isrc
 CLANG_FLAGS = -std=c99 -Wall -Wextra -Wswitch-enum -Werror -fsyntax-only -Isrc
 FRONT = src/front/base.c src/front/lexer.c src/front/parser.c src/front/front.c src/front/eval.c src/front/check.c src/front/lower.c src/front/json.c src/front/fmt.c
 TARGET = src/wasm.c
-SRC = src/main.c $(FRONT) $(TARGET)
+SRC = src/main.c $(FRONT) $(TARGET) src/jsonin.c src/jsonout.c src/mcp.c
 FRONT_TOOL = test/fronttool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
 PATH_TOOL = test/pathtool.c $(filter-out src/front/lower.c,$(FRONT)) build/domain.c
 FMT_TOOL = test/fmttool.c src/front/base.c src/front/lexer.c src/front/parser.c src/front/fmt.c
 NOTRAP_TOOL = test/notraptool.c
+MCP_TOOL = test/mcptool.c
 NODE = node/engine.c node/wasmread.c
 NODE_TOOL = test/nodetool.c $(NODE)
 WASMREAD_TOOL = test/wasmreadtool.c $(NODE)
@@ -27,7 +29,7 @@ HEADERS = $(wildcard src/*.h src/front/*.h)
 
 .PHONY: build check check-clang clean
 
-build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd
+build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool
 
 build/domain.c: domain/domain.lang gen/embed.c
 	mkdir -p build
@@ -73,6 +75,10 @@ build/fmttool: $(FMT_TOOL) $(HEADERS)
 	mkdir -p build
 	$(TCC) $(CFLAGS) -o build/fmttool $(FMT_TOOL)
 
+build/mcptool: $(MCP_TOOL)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -o build/mcptool $(MCP_TOOL)
+
 check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) $(SRC) build/domain.c
 	$(CC) $(CLANG_FLAGS) $(FRONT_TOOL)
@@ -85,8 +91,9 @@ check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) -Inode $(WASMREAD_TOOL)
 	$(CC) $(CLANG_FLAGS) test/reporttool.c
 	$(CC) $(CLANG_FLAGS) $(FMT_TOOL)
+	$(CC) $(CLANG_FLAGS) $(MCP_TOOL)
 
-check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/wasmreadtool check-clang
+check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool build/wasmreadtool check-clang
 	build/wasmreadtool
 	sh test/gate.sh
 	sh test/review.sh

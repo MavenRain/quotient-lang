@@ -17,7 +17,19 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S13 DONE (2026-12-06): A2. `langc [--kit] check [--json] PROG`
+Status: S14 DONE (2026-12-07): A4. `langc [--kit] mcp` runs a stdio
+JSON-RPC 2.0 MCP server in C99 (`src/mcp.c`, `src/mcp.h`,
+`src/jsonin.c`, `src/jsonin.h`, `src/jsonout.c`, `src/jsonout.h`,
+`src/main.c`) on stdin and stdout with protocol `2025-11-25`, a 1 MiB
+line cap, methods `initialize`, `ping`, `tools/list` and `tools/call`,
+and tools `check`, `fmt` and `report` taking `path` (each call uses a
+fresh 1 GiB arena and matches CLI stdout byte for byte), with its
+specification in `docs/MCP.md` and a pointer in `docs/host/README.md`.
+`test/mcp/` holds 6 golden rows (`check`, `errors`, `fmt`, `kit-check`,
+`lifecycle`, `report`), `build/mcptool` runs them, and the gate mcp
+block checks 6 mcp rows, 3 of 3 negatives, 3 of 3 tools, 1 of 1 long
+line and 3 of 3 CLI byte-equality rows.
+S13 DONE (2026-12-06): A2. `langc [--kit] check [--json] PROG`
 (and `PROG --json`) prints one compact v1 JSON line to stdout from
 `src/front/json.c` and `src/front/json.h` on exit 0 (accepted) or 1
 (refused) with empty stderr, and writes text diagnostics to stderr on
@@ -103,8 +115,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S14 (A4:
-`langc mcp`).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S15 (A3 and
+A5: `SKILL.md`, G1 to G5, `AGENTS.md` and the README table final).
 
 ## 1. Rulings
 
@@ -612,7 +624,7 @@ row_count: uleb
 | A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 DONE: `langc [--kit] fmt PROG [--check]` (`src/front/fmt.c`, `fmt.h`), stdout only, exit 0, 1 or 2; comments at column 0 above the decl; the sugar spellings win; goldens and `refused.txt` in `test/fmt/`, `test/fmttool.c` and the gate fmt block (Q-S12-1 (a) to Q-S12-4 (a)) |
 | A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 DONE: `langc [--kit] check [--json] PROG` and `PROG --json` (`src/front/json.[ch]`, `src/main.c`), stdout compact JSON on exit 0 or 1, stderr text on exit 2; spans and `diag_fix` in `base.[ch]`, `lexer.c`, `parser.c`, `check.[ch]`; `hint` for all 27 `REFUSE_*` codes; `docs/CHECK-JSON.md`, `test/json/` (34 rows, 31 `.fix`), `fronttool fix`, `reporttool` cross-check and the gate json block (Q-S13-1 (a) to Q-S13-4 (a)) |
 | A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 |
-| A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 |
+| A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 DONE: `langc [--kit] mcp` (`src/mcp.[ch]`, `src/jsonin.[ch]`, `src/jsonout.[ch]`, `src/main.c`), JSON-RPC 2.0 on stdin and stdout, protocol `2025-11-25`, 1 MiB line cap, methods `initialize`, `ping`, `tools/list`, `tools/call`, tools `check`, `fmt`, `report` with `path`, `docs/MCP.md`, `docs/host/README.md`, `test/mcptool.c`, `test/mcp/` (6 rows) and the gate mcp block (Q-S14-1 (a) to Q-S14-7 (a)) |
 | A5 | AGENTS.md and a README when-to-use table | this seed has both; the final form at S15 |
 | A6 | token count against Python and Rust | the G1 to G5 programs in the three languages, one tokenizer; S16 |
 
@@ -664,7 +676,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 0 failures). Mutants: 18 of 18 KILLED. |
 | S12 | A1: canonical forms and `langc fmt`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 0 failures). Mutants: 6 of 6 KILLED. |
 | S13 | A2: `langc check --json`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 0 failures). Mutants: 9 of 9 KILLED (8 mutants, M6a and M6b). |
-| S14 | A4: `langc mcp`. | |
+| S14 | A4: `langc mcp`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 3 of 3 mcp cli equal, 0 failures). Mutants: 8 of 8 KILLED (M1 in src/mcp.h, M2 to M6 in src/mcp.c, M7 in src/main.c, M8 in src/jsonin.c). |
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | |
 | S16 | A6: the token comparison. | |
 | S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | |
@@ -1304,10 +1316,11 @@ recommendation (a).
   (S10): no SPEC.md edit at the S10 close.
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
   S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a);
-  S12 close, Q-S12-5 (a); S13 close, Q-S13-5 (a)) edits docs/PLAN.md
-  only. SPEC.md, STATUS.md, VALIDATION.md and README.md are behind, for
-  a later docs slice (S11 u5 added docs/REPORT-JSON.md; S13 u4 added
-  docs/CHECK-JSON.md).
+  S12 close, Q-S12-5 (a); S13 close, Q-S13-5 (a); S14 close, Q-S14-11
+  (a)) edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md and
+  README.md are behind, for a later docs slice (S11 u5 added
+  docs/REPORT-JSON.md; S13 u4 added docs/CHECK-JSON.md; S14 u4 added
+  docs/MCP.md).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1657,3 +1670,79 @@ recommendation (a).
   note, section 9 A2, the Q-S10-55 note and these rows), and part 2
   after the gate (Status, Next S14 and the S13 row counts from the
   close gate).
+- Q-S14-s1-1: the S13 base commit. RULED (a) by the USER, 2026-12-06
+  (S14 s1): accept commit 4624124 (parent 3a99111, tree 9be3c0ed; 16
+  files +67/-22 vs gated tree 6df3b365) as the S14 base, audit the
+  delta and gate it again as u1 before any S14 edit. S14 u1 (2026-12-07)
+  found 0 audit issues and passed the re-gate: EXIT 0, 0 FAIL, 0 diags,
+  PEAK_KB 977632, 54 base counts diff 0 vs `W/s13/u4-gate-counts.txt`
+  (`bef4d8e6`), fmt 86/218/12/9/15 exact, json 34/27 of 27/31/9 exact,
+  S13 close mutants rerun 9 of 9 KILLED, restore PASS and Q guard
+  same.
+- Q-S14-1: the MCP protocol pin and framing. RULED (a) by the USER,
+  2026-12-06 (S14 s1): pin `MCP_PROTOCOL_VERSION` to `2025-11-25` in
+  `src/mcp.h`; `initialize` always returns that version and requires a
+  string `params.protocolVersion` (else -32602). One JSON-RPC 2.0
+  message per line; strip trailing `\r`; ignore empty lines; cap lines
+  at 1048576 bytes (longer lines return -32700 with id null and reading
+  continues). Support 4 methods (`initialize`, `ping`, `tools/list`,
+  `tools/call`); notifications get no reply; capability is `tools` only;
+  `serverInfo` is `{"name":"quotient-lang","version":"S14"}`.
+- Q-S14-2: the MCP CLI. RULED (a) by the USER, 2026-12-06 (S14 s1):
+  accept `langc [--kit] mcp` with no other argument (else `USAGE` and
+  exit 2); `--kit` sets the check mode for every tool call; exit 0 at
+  stdin EOF.
+- Q-S14-3: the MCP tools. RULED (a) by the USER, 2026-12-06 (S14 s1):
+  expose the 3 tools `check`, `fmt` and `report` (PLAN A4 615). `check`
+  returns the `langc check --json` line, `fmt` returns canonical text
+  without writing files, and `report` returns the `langc report` JSON.
+- Q-S14-4: the tool input. RULED (a) by the USER, 2026-12-06 (S14 s1):
+  each tool takes one required string argument `path` and reads the file
+  with the CLI reader and its limits.
+- Q-S14-5: tool results, errors and bounds. RULED (a) by the USER,
+  2026-12-06 (S14 s1): content text is stdout followed by stderr when
+  stderr is non-empty; `isError` is true on exit != 0 (exit 1 or 2).
+  JSON-RPC errors (-32700, -32600, -32601, -32602, -32603) are for
+  protocol faults only. Each tool call uses a fresh `ARENA_LIMIT_BYTES`
+  (1 GiB) arena released after the call.
+- Q-S14-6: JSON parser and writer. RULED (a) by the USER, 2026-12-06
+  (S14 s1): port permit-lang 279f3c2 `host/jsonin.c` and its header to
+  `src/jsonin.[ch]`, and `json_string_n` to `src/jsonout.[ch]`. Reject
+  duplicate keys, lone surrogates and invalid UTF-8 as -32700. Keep
+  `report` and `check --json` output bytes unchanged.
+- Q-S14-7: test rows, gate lines and docs. RULED (a) by the USER,
+  2026-12-06 (S14 s1): add `test/mcptool.c`, 6 rows in `test/mcp/`
+  (`check`, `errors`, `fmt`, `kit-check`, `lifecycle`, `report`), and
+  the gate mcp block (`mcp rows`, `mcp negatives`, `mcp tools`, `mcp
+  long line`, `mcp cli equal`); add `docs/MCP.md` and a pointer bullet
+  in `docs/host/README.md`, leaving `SPEC.md`, `STATUS.md`,
+  `VALIDATION.md` and `README.md` behind (Q-S10-55).
+- Q-S14-8: the S14 unit split. RULED (a) by the USER, 2026-12-06
+  (S14 s1): u1 re-gate and delta audit, u2 source, u3 rows and gate
+  block, u4 docs and 8 mutants, u5 close.
+- Q-S14-9: M1 mutant site. RULED (a) by the USER, 2026-12-07 (S14 s8):
+  place M1 at `src/mcp.h` line 14 (`MCP_LINE_MAX_BYTES`: 1 MiB to
+  1 MiB + 1) instead of `src/mcp.c` line 209, where changing the cap
+  test writes 1 byte past the line buffer.
+- Q-S14-10: lang-template doc check. RULED (a) by the USER, 2026-12-07
+  (S14 s8): accept 0 problems in the S14 files (`docs/MCP.md`,
+  `docs/host/README.md`) and leave the 4 pre-existing base problems
+  (`design/DESIGN.md` 198 and 200, `docs/CHECK-JSON.md` 141,
+  `docs/REPORT-JSON.md` 196: malformed placeholder on JSON/brace lines)
+  untouched in S14.
+- Q-S14-11: the S14 close docs scope. RULED (a) by the USER, 2026-12-07
+  (S14 s8): the S14 close edits `docs/PLAN.md` only, and the Q-S10-55
+  (a) line also names S14 and notes `docs/MCP.md` added in u4
+  (`SPEC.md`, `STATUS.md`, `VALIDATION.md` and `README.md` stay behind
+  for a later docs slice).
+- Q-S14-12: the S14 close mutant set. RULED (a) by the USER, 2026-12-07
+  (S14 s8): `W/s14/mutants-close.py` runs all 8 u4 rows (M1 in
+  `src/mcp.h`, M2 to M6 in `src/mcp.c`, M7 in `src/main.c`, M8 in
+  `src/jsonin.c`) again in an isolated copy (`W/s14/mut-close`) after
+  the close gate, only when the gate is EXIT 0 with 0 failures and the
+  same counts.
+- Q-S14-13: the S14 close PLAN.md split. RULED (a) by the USER,
+  2026-12-07 (S14 s8): the S14 close edits `docs/PLAN.md` in 2 parts as
+  in S10b, S11, S12 and S13: part 1 before the gate (section 9 A4, the
+  Q-S10-55 note and these rows), and part 2 after the gate (Status, Next
+  S15 and the S14 row counts from the close gate).

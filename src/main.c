@@ -11,6 +11,7 @@
 #include "front/json.h"
 #include "front/lower.h"
 #include "front/parser.h"
+#include "mcp.h"
 #include "target.h"
 
 #define ARENA_LIMIT_BYTES ((size_t)1 << 30)
@@ -25,6 +26,7 @@ typedef enum {
   CMD_FOOTPRINT,
   CMD_REPORT,
   CMD_FMT,
+  CMD_MCP,
 } Command;
 
 typedef struct {
@@ -38,6 +40,8 @@ typedef struct {
   int json;
   CheckMode mode; /* orbit-lang S3: --kit selects the kit mode */
   int fmt_check; /* S12 u2c: fmt --check */
+  FILE *out; /* stdout, or the output of an MCP tool (S14 u2); NULL is stdout */
+  FILE *err; /* stderr, or the error output of an MCP tool; NULL is stderr */
 } Options;
 
 static const struct {
@@ -53,6 +57,7 @@ static const struct {
   {"footprint", CMD_FOOTPRINT},
   {"report", CMD_REPORT},
   {"fmt", CMD_FMT},
+  {"mcp", CMD_MCP},
 };
 
 static int usage(FILE *err) {
@@ -64,6 +69,7 @@ static int usage(FILE *err) {
         "       langc [--kit] ind PROG\n"
         "       langc [--kit] report PROG\n"
         "       langc [--kit] fmt PROG [--check]\n"
+        "       langc [--kit] mcp\n"
         "       langc footprint MODULE.wasm\n"
         "--kit: the kit mode, the trusted test scope of the kit gate\n", err);
   return 2;
@@ -77,6 +83,17 @@ static int find_command(const char *word, Command *out) {
     }
   }
   return 0;
+}
+
+/* The output of OPT: stdout when OUT is NULL (a test tool sets no
+   stream). */
+static FILE *opt_out(const Options *opt) {
+  return opt->out != NULL ? opt->out : stdout;
+}
+
+/* The error output of OPT: stderr when ERR is NULL. */
+static FILE *opt_err(const Options *opt) {
+  return opt->err != NULL ? opt->err : stderr;
 }
 
 static int parse_build_options(int argc, char **argv, Options *opt, Diag *diag) {
@@ -93,7 +110,11 @@ static int parse_build_options(int argc, char **argv, Options *opt, Diag *diag) 
 
 static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
   memset(opt, 0, sizeof *opt);
-  if (argc < 3 || !find_command(argv[1], &opt->command)) {
+  /* mcp takes no program path and no other argument (S14 u2, Q-S14-2 (a)). */
+  int found = argc >= 2 && find_command(argv[1], &opt->command);
+  if (found && opt->command == CMD_MCP)
+    return argc == 2 ? 1 : diag_fail(diag, "USAGE", NULL, "mcp takes no arguments");
+  if (!found || argc < 3) {
     return diag_fail(diag, "USAGE", NULL, "expected a command and a program path");
   }
   opt->prog_path = argv[2];
@@ -131,6 +152,8 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       return 1;
     case CMD_BUILD:
       return parse_build_options(argc, argv, opt, diag);
+    case CMD_MCP: /* returned before the switch */
+      break;
   }
   return 0;
 }
@@ -172,6 +195,7 @@ static int run_target(const Options *opt, const DeclList *decls, Machine *machin
     case CMD_FOOTPRINT:
     case CMD_REPORT:
     case CMD_FMT:
+    case CMD_MCP:
       break;
   }
   out = fopen(opt->out_path, "wb");
@@ -590,8 +614,9 @@ static int run_fmt(const Options *opt, Arena *arena, Diag *diag) {
   if (opt->fmt_check) return out.len != len || (len != 0 && memcmp(out.data, text, len) != 0);
   if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
     return diag_fail(diag, "IO", NULL, "cannot handle fmt write errors") + 2;
-  size_t written = out.len == 0 ? 0 : fwrite(out.data, 1, out.len, stdout);
-  if (written != out.len || fflush(stdout) != 0)
+  FILE *file = opt_out(opt);
+  size_t written = out.len == 0 ? 0 : fwrite(out.data, 1, out.len, file);
+  if (written != out.len || fflush(file) != 0)
     return diag_fail(diag, "IO", NULL, "cannot write the canonical text") + 2;
   return 0;
 }
@@ -602,31 +627,82 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
   char *text = NULL;
   size_t len = 0;
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
-  if (opt->command == CMD_CHECK && opt->json) return check_json(opt, arena, text, len, diag, stdout);
+  if (opt->command == CMD_CHECK && opt->json) return check_json(opt, arena, text, len, diag, opt_out(opt));
   DeclList decls;
   if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) return 1;
   Machine machine;
   if (!check_program(arena, &decls, &machine, diag, opt->mode)) return 1;
   switch (opt->command) {
     case CMD_CHECK:
-      puts("ok");
+      fputs("ok\n", opt_out(opt));
       return 0;
     case CMD_EVAL:
-      return eval_command(&machine, opt->entry, opt->args, opt->arg_count, stdout, stderr);
+      return eval_command(&machine, opt->entry, opt->args, opt->arg_count, opt_out(opt), opt_err(opt));
     case CMD_IND:
-      return ind_print(&machine.ind, stdout);
+      return ind_print(&machine.ind, opt_out(opt));
     case CMD_REPORT:
       if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
         return diag_fail(diag, "IO", NULL, "cannot handle report write errors") + 2;
-      return report_print(&machine, &decls, opt->prog_path, arena, diag, stdout);
+      return report_print(&machine, &decls, opt->prog_path, arena, diag, opt_out(opt));
     case CMD_IR:
     case CMD_ABI:
     case CMD_BUILD:
     case CMD_FOOTPRINT:
     case CMD_FMT:
+    case CMD_MCP:
       break;
   }
   return run_target(opt, &decls, &machine, diag);
+}
+
+/* The diag rule of main, on the err of OPT: fmt --check gives exit 1 with
+   no diag (Q-S12-1); check --json gives exit 1 with the diagnostic in its
+   JSON line (Q-S13-1 (a)), so err stays empty. Returns STATUS. */
+static int finish_status(const Options *opt, Diag *diag, int status) {
+  int in_json = opt->command == CMD_CHECK && opt->json && status == 1;
+  if (status != 0 && !in_json && (opt->command != CMD_FMT || diag->set)) diag_print(diag, opt_err(opt));
+  return status;
+}
+
+/* The check mode of `langc [--kit] mcp`: main sets it before mcp_serve. */
+static CheckMode mcp_mode = CHECK_GUEST;
+
+/* TOOL on OPT, ARENA and DIAG, as the CLI runs the verb (S14 u2, Q-S14-3
+   (a)): check is `check --json PATH`, fmt is `fmt PATH` and report is
+   `report PATH`. */
+static int mcp_run(McpTool tool, Options *opt, Arena *arena, Diag *diag) {
+  switch (tool) {
+    case MCP_TOOL_CHECK:
+      opt->command = CMD_CHECK;
+      opt->json = 1;
+      return run(opt, arena, diag);
+    case MCP_TOOL_FMT:
+      opt->command = CMD_FMT;
+      return run_fmt(opt, arena, diag);
+    case MCP_TOOL_REPORT:
+      opt->command = CMD_REPORT;
+      return run(opt, arena, diag);
+  }
+  return diag_fail(diag, "INTERNAL", NULL, "no handler for the MCP tool") + 1;
+}
+
+/* The tools of `langc mcp` (mcp.h): each call has fresh Options, a fresh
+   Diag and a fresh Arena that is released after the call, and prints its
+   output on OUT and its diag on ERR (Q-S14-5 (a)). */
+static int mcp_tool(McpTool tool, const McpArgs *args, FILE *out, FILE *err) {
+  Options opt;
+  Diag diag;
+  Arena arena;
+  memset(&opt, 0, sizeof opt);
+  opt.mode = mcp_mode;
+  opt.out = out;
+  opt.err = err;
+  opt.prog_path = args->path;
+  diag_init(&diag);
+  arena_init(&arena, ARENA_LIMIT_BYTES);
+  int status = mcp_run(tool, &opt, &arena, &diag);
+  arena_release(&arena);
+  return finish_status(&opt, &diag, status);
 }
 
 int main(int argc, char **argv) {
@@ -639,13 +715,21 @@ int main(int argc, char **argv) {
     return usage(stderr);
   }
   opt.mode = kit ? CHECK_KIT : CHECK_GUEST;
+  opt.out = stdout;
+  opt.err = stderr;
+  /* mcp serves the tools on stdin and stdout to the end of stdin; each
+     call has its own Options, Diag and Arena (S14 u2, Q-S14-5 (a)). */
+  if (opt.command == CMD_MCP) {
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+      diag_fail(&diag, "IO", NULL, "cannot handle mcp write errors");
+      return finish_status(&opt, &diag, 2);
+    }
+    mcp_mode = opt.mode;
+    return mcp_serve(stdin, stdout, mcp_tool);
+  }
   Arena arena;
   arena_init(&arena, ARENA_LIMIT_BYTES);
   int status = run(&opt, &arena, &diag);
   arena_release(&arena);
-  /* fmt --check gives exit 1 with no diag (Q-S12-1). check --json gives
-     exit 1 with the diagnostic in its JSON line (Q-S13-1 (a)). */
-  int in_json = opt.command == CMD_CHECK && opt.json && status == 1;
-  if (status != 0 && !in_json && (opt.command != CMD_FMT || diag.set)) diag_print(&diag, stderr);
-  return status;
+  return finish_status(&opt, &diag, status);
 }

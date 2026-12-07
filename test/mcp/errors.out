@@ -1,0 +1,15 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"quotient-lang","version":"S14"}}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method not found"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":6,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":9,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\"version\":1,\"ok\":false,\"diagnostics\":[{\"code\":\"REFUSE_DATA\",\"message\":\"Coin: a program cannot declare a family (rule R1); only domain/domain.lang can\",\"span\":{\"file\":\"test/json/REFUSE_DATA.lang\",\"line\":1,\"col\":1,\"end_line\":1,\"end_col\":29},\"hint\":\"Remove the family, cofamily, sealed family, or law def from the program, or add a footprint clause to a program family.\",\"fix\":null}],\"progress\":{\"parsed\":1,\"typed\":0,\"laws_discharged\":0,\"laws_total\":0},\"axioms\":[],\"assumptions\":[]}\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}
