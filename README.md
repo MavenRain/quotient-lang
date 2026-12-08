@@ -27,9 +27,13 @@ agent.
 
 ## Status
 
-S15: the skill (`skills/quotient-lang/SKILL.md`), the graded examples G1
-to G5 (`examples/skill/`), `AGENTS.md` and this table (A3 and A5). The
-code is the permit-lang 18deea2 kernel with R0 (no trap) and
+S16: the token comparison (A6). G1 to G5 are also in Python and in Rust
+(`test/baseline/`). `docs/TOKEN-BASELINE.md` gives the bytes, the SHA-256
+and an offline token estimate (`ceil(bytes / 4)`) of each of the 15
+files, and `test/tokcount.c` checks them. S15: the skill
+(`skills/quotient-lang/SKILL.md`), the graded examples G1 to G5
+(`examples/skill/`), `AGENTS.md` and this table (A3 and A5). The code is
+the permit-lang 18deea2 kernel with R0 (no trap) and
 `REFUSE_NOT_IN_DESIGN` (S1). The slices S2 to S8 add the types of the
 design: the value layer (`Amount` with `Maybe` arithmetic, `Bag`, `Value`,
 `Balance`, `Delta`; S2), the set layer (`Pfin`, `Key`, `Footprint`; S3),
@@ -41,10 +45,9 @@ Two targets exist: the Wasm step modules with their footprints and the
 node `quotientd` (T1; S9, S10 and S10b), and the JSON law report
 `langc report` (T3, S11). The agent items A1, A2 and A4 exist:
 `langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14). The
-next slices are S16 (A6, the token comparison), S17 (T2, the ZK circuit
-IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
-`docs/STATUS.md` and `docs/VALIDATION.md` are kit text until S19.
-`docs/PLAN.md` section 12 gives each slice.
+next slices are S17 (T2, the ZK circuit IR), S18 (policy normal forms)
+and S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
+are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
 
 ## Files
 
@@ -65,6 +68,8 @@ IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
   `examples/demo/`: the demos E1 to E6.
 - `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`) and
   their rows. `test/skill/` holds the negative SKILL.md fixtures.
+  `test/baseline/` holds G1 to G5 in Python and in Rust (the crate
+  `test/baseline/rust/`). `test/tokcount.c` is the token tool.
 - `formers/FORMERS.md`: the type formers. `formers/tcc-wasm.md` gives their
   status on the tcc-wasm host.
 - `probe/CAPABILITY.md`: the host probe.
@@ -73,12 +78,22 @@ IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
 - `docs/host/README.md`: how to build and test the host kit, and the CLI.
   `docs/CHECK-JSON.md`, `docs/MCP.md` and `docs/REPORT-JSON.md`: the JSON
   line, the MCP server and the law report.
+- `docs/TOKEN-BASELINE.md`: the token comparison of G1 to G5 in
+  quotient-lang, Python and Rust (A6).
 
 ## Gate
 
 ```
 make -j 2 check
 ```
+
+Two extra targets check the token baseline (neither is in `make check`):
+
+- `make baseline`: build the Rust crate in `test/baseline/rust/`, run the
+  15 `langc eval` rows and the 10 baseline programs, and compare each
+  output byte for byte (`token outputs: 10 of 10`; no key and no network).
+- `make tokens`: run `make baseline`, then count tokens with the
+  Anthropic `count_tokens` API (needs `ANTHROPIC_API_KEY` and network).
 
 ## License
 

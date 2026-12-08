@@ -17,7 +17,24 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S15 DONE (2026-12-07): A3 and A5.
+Status: S16 DONE (2026-12-08): A6. `docs/TOKEN-BASELINE.md` (163 lines)
+compares the 5 graded examples G1 to G5 in quotient-lang
+(`examples/skill/`), Python (`test/baseline/g1-transfer.py` to
+`g5-rollup.py`, stdlib only) and Rust (`test/baseline/rust/` crate
+`quotient-baseline` with bins `g1` to `g5`, `Cargo.lock` 1 package,
+`.gitignore` entry `test/baseline/rust/target/`). Each Python and Rust
+copy does the task only without law code and prints the 3 `langc eval`
+lines of its G byte for byte (`make baseline`: `token outputs: 10 of
+10`, no key, not in `make check`). `build/tokcount` (`test/tokcount.c`,
+386 lines, with `node/sha256.c`) computes the offline estimate
+`ceil(bytes / 4)` for the 15 counted files (ratios 0.89 Python and 1.43
+Rust over quotient-lang) and gives the `make tokens` Anthropic API route
+(not run, not in `make check`). The gate checks 15 of 15 token report
+hashes and `token estimate: passed`, and `test/review.sh` (120 lines)
+checks the `make tokens` error guards (`review regressions: passed`).
+`AGENTS.md` (193 lines) and `README.md` (100 lines) are updated to S16
+with their byte-equal when-to-use tables unchanged.
+S15 DONE (2026-12-07): A3 and A5.
 `skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes) holds front
 matter, Routing rule, The loop, Verbs and 5 graded examples G1 to G5
 (`examples/skill/g1-transfer.lang` to `g5-rollup.lang` plus `kit.txt`;
@@ -131,8 +148,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S16 (A6:
-the token comparison on G1 to G5 in quotient-lang, Python and Rust).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S17 (T2:
+the ZK circuit IR, ported from zkml-lang).
 
 ## 1. Rulings
 
@@ -642,7 +659,7 @@ row_count: uleb
 | A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 DONE: `skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes; front matter, Routing rule, The loop, Verbs, G1 to G5 with 21 command rows including the G4 repair pair on `examples/demo/e5.lang`), `examples/skill/g1-transfer.lang` to `g5-rollup.lang` and `kit.txt` (g1 and g4 guest; g2, g3 and g5 kit; 3 eval rows each), `test/skilltool.c`, `test/skill/` (3 negative fixtures and a generated gate case), `Makefile` `build/skilltool` and the gate `# skill rows` block (Q-S15-1 (a) to Q-S15-3 (a), Q-S15-5 (a), Q-S15-8 (a)) |
 | A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 DONE: `langc [--kit] mcp` (`src/mcp.[ch]`, `src/jsonin.[ch]`, `src/jsonout.[ch]`, `src/main.c`), JSON-RPC 2.0 on stdin and stdout, protocol `2025-11-25`, 1 MiB line cap, methods `initialize`, `ping`, `tools/list`, `tools/call`, tools `check`, `fmt`, `report` with `path`, `docs/MCP.md`, `docs/host/README.md`, `test/mcptool.c`, `test/mcp/` (6 rows) and the gate mcp block (Q-S14-1 (a) to Q-S14-7 (a)) |
 | A5 | AGENTS.md and a README when-to-use table | this seed has both; S15 DONE: `AGENTS.md` (176 lines, 7 sections in the permit/cairn shape) and `README.md` (85 lines) with byte-equal 3-column table (`Task`, `quotient-lang?`, `Use instead`: 5 yes rows G1 to G5, 4 no rows) and S15 Status and Files; `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` wait for S19 (Q-S15-4 (a), Q-S15-6 (a)) |
-| A6 | token count against Python and Rust | the G1 to G5 programs in the three languages, one tokenizer; S16 |
+| A6 | token count against Python and Rust | S16 DONE. `docs/TOKEN-BASELINE.md` compares the G1 to G5 programs in three languages (15 files). The offline estimates use `ceil(bytes / 4)` and give aggregate ratios of 0.89 for Python and 1.43 for Rust over quotient-lang. The `.lang` files include the laws. The copies in `test/baseline/` do not. `make baseline` checks 10 outputs offline. `make tokens` runs that check before calling the Anthropic `count_tokens` API. `test/tokcount.c` reads replies with `src/jsonin.c` and checks file hashes with `node/sha256.c`. `make check` tests the API response readers, report hashes, estimates and producer exit handling offline (Q-S16-1 (a) to Q-S16-4 (a)). |
 
 ## 10. Demo rows
 
@@ -694,7 +711,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S13 | A2: `langc check --json`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 0 failures). Mutants: 9 of 9 KILLED (8 mutants, M6a and M6b). |
 | S14 | A4: `langc mcp`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 3 of 3 mcp cli equal, 0 failures). Mutants: 8 of 8 KILLED (M1 in src/mcp.h, M2 to M6 in src/mcp.c, M7 in src/main.c, M8 in src/jsonin.c). USER commit 4e6ebe2 (tree 47ee4cb9; +72/-14 across 5 files: exit 2 on closed stdout and 1 MiB cap for LF and CRLF) re-gated in S15 u1: serial gate EXIT 0 (same 54 base counts, fmt 86/218/12/9/15, json 34/27 of 27/31/9, mcp 6/3 of 3/3 of 3/1 of 1/2 of 2 stdio/3 of 3 cli equal, 0 failures, PEAK_KB 977664); Mutants: 10 of 10 KILLED (M1 to M8 plus M9 closed stdout in src/main.c and M10 CRLF 1 MiB limit in src/mcp.c). |
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 3 of 3 skill negatives, 0 failures). Mutants: 9 of 9 KILLED (M1 to M3 in test/skilltool.c, M4 to M6 in skills/quotient-lang/SKILL.md, M7 in examples/skill/g1-transfer.lang, M8 in examples/skill/g2-utxo.lang, M9 in examples/skill/kit.txt). |
-| S16 | A6: the token comparison. | |
+| S16 | A6: the token comparison. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, review regressions passed, 0 failures). Mutants: 7 of 7 non-equivalent KILLED (M1 in test/tokcount.c, M2 and M3 in docs/TOKEN-BASELINE.md, M4b and M5 to M7 in Makefile; M4a guest G1 with --kit in Makefile EQUIVALENT). |
 | S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | |
 | S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | |
 | S19 | Close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md, final gate. | |
@@ -1333,11 +1350,13 @@ recommendation (a).
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
   S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a);
   S12 close, Q-S12-5 (a); S13 close, Q-S13-5 (a); S14 close, Q-S14-11
-  (a); S15 close, Q-S15-4 (a)) edits docs/PLAN.md only. SPEC.md,
-  docs/STATUS.md and docs/VALIDATION.md stay behind for S19 (S11 u5
-  added docs/REPORT-JSON.md; S13 u4 added docs/CHECK-JSON.md; S14 u4
-  added docs/MCP.md; S15 u3 added skills/quotient-lang/SKILL.md; S15 u4
-  updated AGENTS.md and README.md to S15).
+  (a); S15 close, Q-S15-4 (a); S16 close, Q-S16-5 (a)) edits
+  docs/PLAN.md only. SPEC.md, docs/STATUS.md and docs/VALIDATION.md stay
+  behind for S19 (S11 u5 added docs/REPORT-JSON.md; S13 u4 added
+  docs/CHECK-JSON.md; S14 u4 added docs/MCP.md; S15 u3 added
+  skills/quotient-lang/SKILL.md; S15 u4 updated AGENTS.md and README.md
+  to S15; S16 u3 added docs/TOKEN-BASELINE.md; S16 u4 updated AGENTS.md
+  and README.md to S16).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1817,3 +1836,40 @@ recommendation (a).
   (S15 s4): keep the 5 applied G files (251 lines, 9584 bytes) and write
   compact `SKILL.md` prose to fit the Q-S15-5 target (u3 file: 496
   lines, 16608 bytes).
+- Q-S16-1: the tokenizer. RULED (a) by the USER, 2026-12-07 (S16 s1):
+  use the permit-lang route. `docs/TOKEN-BASELINE.md` and `test/gate.sh`
+  use the offline estimate `ceil(bytes / 4)`. `make tokens` holds the
+  Anthropic `count_tokens` API route (the newest model of
+  `GET /v1/models`, frame message `x`, net count = N minus the frame),
+  run outside the sandbox with `ANTHROPIC_API_KEY` and not in
+  `make check`.
+- Q-S16-2: the programs and the laws. RULED (a) by the USER, 2026-12-07
+  (S16 s1): write 5 Python and 5 Rust copies with ordinary data types.
+  Each copy prints the 3 `langc eval` lines of its G in SKILL.md order,
+  byte for byte (G1 and G4 `langc eval`; G2, G3 and G5 `langc --kit
+  eval`; 15 eval rows and 15 counted files). A copy has no law code;
+  `docs/TOKEN-BASELINE.md` states that `.lang` includes the laws and the
+  copies do not prove them.
+- Q-S16-3: the layout and the gate rows. RULED (a) by the USER,
+  2026-12-07 (S16 s1): use `test/baseline/g1-transfer.py` to
+  `g5-rollup.py` (standard library only), `test/baseline/rust/` (1 crate
+  `quotient-baseline`, bins `g1` to `g5`, `Cargo.lock`), `.gitignore`
+  entry `test/baseline/rust/target/`, `test/tokcount.c` with
+  `node/sha256.c` and `src/jsonin.c` (`--model`, `--request`, `--table`,
+  `--check`, `--estimate`, `--self-test`), `docs/TOKEN-BASELINE.md`, the token recipe block of
+  `test/review.sh` and a `# token rows` block in `test/gate.sh`
+  (`token report hashes: 15 of 15`, `token estimate: passed`).
+- Q-S16-4: the output check. RULED (a) by the USER, 2026-12-07 (S16 s1):
+  add `make baseline` (no key, no network): `cargo build --locked --offline -j 2`, the 15
+  `langc eval` rows, the 10 copies, `cmp` and `token outputs: 10 of 10`.
+  `make tokens` starts with the same output check. Neither target is in `make check`.
+- Q-S16-5: the unit split. RULED (a) by the USER, 2026-12-07 (S16 s1):
+  split S16 into 4 units u1 to u4 (u1 plan and rulings, u2 10 copies,
+  u3 `test/tokcount.c`, Makefile, gate, review and report, u4 mutants M1
+  to M7 and close). USER committed S15 as `f0a0abd` (parent `4e6ebe2`,
+  tree `7684593d`, accepted as S16 base in S16 s4; added a 4th skill
+  negative in `test/gate.sh`). In u4 part 1 (S16 s4), M7 initially
+  survived `test/review.sh` with 1 program; `test/review.sh` was updated
+  to 2 programs (`g2-utxo g3-mempool`, failing only on `g2`), yielding 7
+  of 7 non-equivalent mutants KILLED (M1, M2, M3, M4b, M5, M6, M7) and
+  M4a (guest G1 with `--kit`) equivalent.

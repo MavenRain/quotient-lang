@@ -44,7 +44,7 @@ files of `examples/skill/`).
 an MCP server on stdin and stdout (`docs/MCP.md`). There is no `explain`,
 `base` or `law` verb, and no such tool.
 
-## Status (S15)
+## Status (S16)
 
 The slices S0 to S14 give the kernel with R0 and `REFUSE_NOT_IN_DESIGN`
 (S1), the value layer (`Amount`, `Bag`, `Value`, `Balance`, `Delta`; S2),
@@ -57,25 +57,36 @@ their footprints and the node `quotientd` (T1; S9, S10 and S10b), the JSON
 law report (T3, S11), `langc fmt` (A1, S12), `langc check --json` (A2,
 S13) and `langc mcp` (A4, S14). S15 adds `skills/quotient-lang/SKILL.md`,
 the graded examples of `examples/skill/`, `test/skilltool.c`, the fixtures
-of `test/skill/`, this file and the README table (A3 and A5). The next
-slices are S16 (A6, the token comparison), S17 (T2, the ZK circuit IR),
-S18 (policy normal forms) and S19 (the close). `SPEC.md`,
+of `test/skill/`, this file and the README table (A3 and A5). S16 adds
+the token comparison (A6): G1 to G5 in Python and in Rust
+(`test/baseline/`), `test/tokcount.c`, `docs/TOKEN-BASELINE.md`, the
+token rows in `test/gate.sh`, the token recipe check in `test/review.sh`,
+`make baseline` and `make tokens`. The next slices are S17 (T2, the ZK
+circuit IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
 `docs/STATUS.md` and `docs/VALIDATION.md` are kit text until S19.
 `docs/PLAN.md` section 12 gives each slice.
 
 ## Commands that work now
 
 - `make` (or `make build`): build `build/langc`, the node
-  `build/quotientd` and the test tools (`build/*tool`).
+  `build/quotientd`, `build/tokcount` and the test tools (`build/*tool`).
 - `make check`: build, compile the sources again with `cc` for syntax
   only (`make check-clang`), then run `build/wasmreadtool`, the gate
   `test/gate.sh`, `test/review.sh`, `build/fronttool`, `build/pathtool`,
   `build/reporttool` and `build/fmttool`. The gate prints count lines (for
-  example `skill checks: 5 of 5`) and `gate: 0 failures` at its end. Each
+  example `skill checks: 5 of 5`, `token report hashes: 15 of 15` and
+  `token estimate: passed`) and `gate: 0 failures` at its end. Each
   failure prints a line that starts with `FAIL`. For a log that you
   compare byte for byte, run `make check` without `-j`: a parallel make
   changes the order of the build lines. The gate needs `wasm-validate`,
   `wasm-objdump`, `wat2wasm` and `node` on the `PATH`.
+- `make baseline`: build the Rust crate in `test/baseline/rust/`, run the
+  15 `langc eval` rows and the 10 baseline programs, and compare each
+  output byte for byte (`token outputs: 10 of 10`; no key and no network;
+  not in `make check`).
+- `make tokens`: run `make baseline`, then count tokens with the
+  Anthropic `count_tokens` API (`docs/TOKEN-BASELINE.md`; needs
+  `ANTHROPIC_API_KEY` and network; not in `make check`).
 - `build/langc [--kit] check [--json] PROG`: check PROG. Text: `ok` on
   stdout, or one line on stderr. `--json`: one JSON line
   (`docs/CHECK-JSON.md`).
@@ -95,6 +106,8 @@ S18 (policy normal forms) and S19 (the close). `SPEC.md`,
   module. This verb has no kit mode.
 - `build/quotientd`: the node. Its verbs are `run`, `ind`, `merge` and
   `query` on a built module. With no argument it prints its usage text.
+- `build/tokcount`: the token tool (`--check`, `--estimate`, `--model`,
+  `--request`, `--table`; `docs/TOKEN-BASELINE.md`).
 
 `build/langc` with no argument writes a USAGE line and the usage text on
 stderr, and exits 2.
@@ -166,6 +179,8 @@ ok
   `examples/demo/`: the demos E1 to E6.
 - `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`) and
   their rows. `test/skill/` holds the negative SKILL.md fixtures.
+  `test/baseline/` holds G1 to G5 in Python and in Rust (the crate
+  `test/baseline/rust/`). `test/tokcount.c` is the token tool.
 - `formers/FORMERS.md`: the type formers. `formers/tcc-wasm.md` gives their
   status on the tcc-wasm host.
 - `probe/CAPABILITY.md`: the host probe.
@@ -174,3 +189,5 @@ ok
 - `docs/host/README.md`: how to build and test the host kit, and the CLI.
   `docs/CHECK-JSON.md`, `docs/MCP.md` and `docs/REPORT-JSON.md`: the JSON
   line, the MCP server and the law report.
+- `docs/TOKEN-BASELINE.md`: the token comparison of G1 to G5 in
+  quotient-lang, Python and Rust (A6).

@@ -1792,6 +1792,26 @@ awk '/^### G1$/ { active = 1 }
 skill_negative "$tmp/skill-missed-command.md" "FAIL: skill: G1: expected 4 command rows, found 3"
 echo "skill negatives: $neg of 4"
 # skill rows: end
+# token rows: begin
+# The token rows (S16 u3, A6; Q-S16-1 (a), Q-S16-3 (a)). For each of the 15
+# counted files, docs/TOKEN-BASELINE.md has 1 table row with the SHA-256 of
+# the file now (`build/tokcount --check`). The lines between the markers of
+# that file equal the `build/tokcount --estimate` output, byte for byte. The
+# compare fails when the tool fails or when its output is empty.
+build/tokcount --self-test || fail=$((fail + 1))
+status=0
+build/tokcount --check docs/TOKEN-BASELINE.md || status=$?
+[ "$status" -eq 0 ] || { echo "FAIL tokens: build/tokcount --check exit $status"; fail=$((fail + 1)); }
+status=0
+build/tokcount --estimate >"$tmp/tokens-estimate.md" || status=$?
+awk '/^<!-- tokcount end -->/ {p = 0} p; /^<!-- tokcount begin -->/ {p = 1}' docs/TOKEN-BASELINE.md >"$tmp/tokens-block.md"
+if [ "$status" -eq 0 ] && [ -s "$tmp/tokens-estimate.md" ] && cmp -s "$tmp/tokens-block.md" "$tmp/tokens-estimate.md"; then
+  echo "token estimate: passed"
+else
+  echo "FAIL tokens: the estimate block of docs/TOKEN-BASELINE.md is not the build/tokcount --estimate output"
+  fail=$((fail + 1))
+fi
+# token rows: end
 
 status=0
 build/langc 2>/dev/null || status=$?
