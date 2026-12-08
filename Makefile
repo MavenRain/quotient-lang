@@ -6,6 +6,7 @@
 # node/quotientd.c is the batch node: build/quotientd (S10 u4).
 # node/bls12381.c is the BLS12-381 field code; build/blstool checks it (S10b u2).
 # src/mcp.c is the MCP stdio server of langc mcp; build/mcptool runs its rows (S14 u2).
+# test/skilltool.c is the test of skills/quotient-lang/SKILL.md; build/skilltool runs it (S15 u3).
 TCC ?= tcc
 CC ?= cc
 CFLAGS = -std=c99 -Wall -Werror -Isrc
@@ -18,6 +19,7 @@ PATH_TOOL = test/pathtool.c $(filter-out src/front/lower.c,$(FRONT)) build/domai
 FMT_TOOL = test/fmttool.c src/front/base.c src/front/lexer.c src/front/parser.c src/front/fmt.c
 NOTRAP_TOOL = test/notraptool.c
 MCP_TOOL = test/mcptool.c
+SKILL_TOOL = test/skilltool.c
 NODE = node/engine.c node/wasmread.c
 NODE_TOOL = test/nodetool.c $(NODE)
 WASMREAD_TOOL = test/wasmreadtool.c $(NODE)
@@ -29,7 +31,7 @@ HEADERS = $(wildcard src/*.h src/front/*.h)
 
 .PHONY: build check check-clang clean
 
-build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool
+build: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool build/skilltool
 
 build/domain.c: domain/domain.lang gen/embed.c
 	mkdir -p build
@@ -79,6 +81,10 @@ build/mcptool: $(MCP_TOOL)
 	mkdir -p build
 	$(TCC) $(CFLAGS) -o build/mcptool $(MCP_TOOL)
 
+build/skilltool: $(SKILL_TOOL)
+	mkdir -p build
+	$(TCC) $(CFLAGS) -o build/skilltool $(SKILL_TOOL)
+
 check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) $(SRC) build/domain.c
 	$(CC) $(CLANG_FLAGS) $(FRONT_TOOL)
@@ -92,8 +98,9 @@ check-clang: build/domain.c
 	$(CC) $(CLANG_FLAGS) test/reporttool.c
 	$(CC) $(CLANG_FLAGS) $(FMT_TOOL)
 	$(CC) $(CLANG_FLAGS) $(MCP_TOOL)
+	$(CC) $(CLANG_FLAGS) $(SKILL_TOOL)
 
-check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool build/wasmreadtool check-clang
+check: build/langc build/fronttool build/pathtool build/notraptool build/reporttool build/fmttool build/nodetool build/shatool build/blstool build/quotientd build/mcptool build/wasmreadtool build/skilltool check-clang
 	build/wasmreadtool
 	sh test/gate.sh
 	sh test/review.sh

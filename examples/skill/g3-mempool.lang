@@ -1,0 +1,59 @@
+-- G3 (S15, Q-S15-2 (a)): a mempool merge. The module is the module of
+-- examples/demo/e3.lang. A mempool is a finite set of authorized
+-- transactions. Thus a merge does not use the order of the two pools, and
+-- a transaction in the two pools has one copy. Kit mode: Nat and the Nat
+-- literals are kit items.
+def Val : Type 0 := Nat
+
+keyspace Utxo : Size -> Key
+
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+
+family Spend := sp (src : Size) (dst : Size)
+  footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+
+step Mint q := [
+  get v := Utxo(q.mkey),
+  set Utxo(q.mkey) := 5
+]
+
+step Spend s := [
+  get v := Utxo(s.src), get d := Utxo(s.dst),
+  let c := chk v,
+  set Utxo(s.src) := 0, set Utxo(s.dst) := c
+]
+
+def Witness : Type 0 := Size
+
+def witnessOk : Body -> Witness -> Sum Unit Unit := fun (b : Body) (w : Witness) => btrue
+
+def tx : Body -> AuthTx :=
+  fun (b : Body) => pack b (trunc1 (Sigma (w : Witness) (Path (Sum Unit Unit) (witnessOk b w) btrue)) (pack sz0 refl))
+
+def mint0 : AuthTx := tx (bodyMint (mt sz0 5))
+
+def mint1 : AuthTx := tx (bodyMint (mt (szS sz0) 7))
+
+def spend0 : AuthTx := tx (bodySpend (sp sz0 (szS sz0)))
+
+-- mint1 is in the two pools.
+def pool1 : Mempool := union AuthTx (pfinOf AuthTx mint0) (pfinOf AuthTx mint1)
+
+def pool2 : Mempool := union AuthTx (pfinOf AuthTx mint1) (pfinOf AuthTx spend0)
+
+def txEq : AuthTx -> AuthTx -> Sum Unit Unit :=
+  fun (x : AuthTx) (y : AuthTx) => flagIf (bodyEq (witness x) (witness y)) btrue bfalse
+
+def lawOrder : Path Mempool (union AuthTx pool1 pool2) (union AuthTx pool2 pool1) :=
+  unionComm AuthTx pool1 pool2
+
+def lawCopy : Path Mempool (union AuthTx pool1 pool1) pool1 := unionIdem AuthTx pool1
+
+def hasMint : Sum Unit Unit := pfinIn AuthTx txEq mint0 (union AuthTx pool1 pool2)
+
+def hasSpend : Sum Unit Unit := pfinIn AuthTx txEq spend0 (union AuthTx pool2 pool1)
+
+def hasOther : Sum Unit Unit :=
+  pfinIn AuthTx txEq (tx (bodyMint (mt (szS (szS sz0)) 5))) (union AuthTx pool1 pool2)

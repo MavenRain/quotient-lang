@@ -1740,6 +1740,58 @@ if [ "$status" -ne 2 ] || [ -s "$tmp/mcp.uout" ] || ! rg -qF 'USAGE' "$tmp/mcp.u
   fail=$((fail + 1))
 fi
 # mcp rows: end
+# skill rows: begin
+# The skill rows (S15 u3, Q-S15-1 (a)). Each examples/skill/*.lang checks to ok,
+# and `langc fmt PROG --check` accepts it with no output (the two commands
+# have `--kit` when the file is a line of examples/skill/kit.txt).
+# build/skilltool compares the program block of each example of
+# skills/quotient-lang/SKILL.md with its file and runs each row: the output
+# equals the text block and the exit code equals the sentence.
+# The negative rows check a changed program byte, a missing text block,
+# a wrong exit code and a misspelled command name.
+checked=0
+for prog in examples/skill/*.lang; do
+  skit=$(kit examples/skill/kit.txt "${prog#examples/skill/}")
+  out=$(build/langc $skit check "$prog" 2>&1) || true
+  status=0
+  build/langc $skit fmt "$prog" --check >"$tmp/skill.fmt" 2>&1 || status=$?
+  if [ "$out" = "ok" ] && [ "$status" -eq 0 ] && [ ! -s "$tmp/skill.fmt" ]; then
+    checked=$((checked + 1))
+  else
+    echo "FAIL skill check $prog: $out; fmt --check exit $status"
+    fail=$((fail + 1))
+  fi
+done
+echo "skill checks: $checked of 5"
+status=0
+build/skilltool || status=$?
+[ "$status" -eq 0 ] || { echo "FAIL skill: build/skilltool exit $status"; fail=$((fail + 1)); }
+# skill_negative FILE LINE: build/skilltool FILE 1 exits 1 and
+# writes the line LINE.
+skill_negative() {
+  status=0
+  build/skilltool "$1" 1 >"$tmp/skill.out" 2>&1 || status=$?
+  if [ "$status" -eq 1 ] && rg -q -x -F -- "$2" "$tmp/skill.out"; then
+    neg=$((neg + 1))
+  else
+    echo "FAIL skill negative $1: exit $status"
+    fail=$((fail + 1))
+  fi
+}
+neg=0
+skill_negative test/skill/changed-quote.md "FAIL: skill: G1: the program block is not examples/skill/g1-transfer.lang"
+skill_negative test/skill/no-text.md "FAIL: skill: G1: the row at line 53 has no command, text block or exit sentence"
+skill_negative test/skill/bad-exit.md "FAIL: skill: G1: \`build/langc check examples/skill/g1-transfer.lang\` exits 0, the sentence gives '1.'"
+awk '/^### G1$/ { active = 1 }
+     /^### G2$/ { exit }
+     active {
+       if ($0 ~ /^`build\/langc eval .* overdrawn` gives:$/) sub("build/langc", "build/lagc")
+       print
+     }' \
+  skills/quotient-lang/SKILL.md >"$tmp/skill-missed-command.md"
+skill_negative "$tmp/skill-missed-command.md" "FAIL: skill: G1: expected 4 command rows, found 3"
+echo "skill negatives: $neg of 4"
+# skill rows: end
 
 status=0
 build/langc 2>/dev/null || status=$?

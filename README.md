@@ -7,37 +7,72 @@ and so it derives that two independent transactions commute. Histories that
 differ only in the order of independent transactions are one value. No
 program that compiles can trap: an abort is the value `nothing`.
 
-Status: S3 DONE. The code is the permit-lang 18deea2 kernel with R0 and
-REFUSE_NOT_IN_DESIGN (S1), the S2 value layer (`Amount` with `Maybe`
-arithmetic, `Bag`, `Value`, `Balance`, `[[ ]]v`, `Delta`, `neg` and
-`Balanced`), and the S3 set layer: `Pfin` with `in`, `union` and the L2
-laws, the slot `Key` and `Footprint = Pfin Key`. The other quotient-lang
-types are a plan: `docs/PLAN.md`. Next: S4 (section 12).
-
 ## When to reach for quotient-lang
 
-| Use quotient-lang when | Use something else when |
-|---|---|
-| You write chain logic where each transaction must declare its read and write keys, and the checker must prove them (footprint-typed chain logic). | You write an EVM contract: use Solidity or another EVM language. quotient-lang has no EVM target. |
-| You need a mempool whose merge does not depend on order: a finite set, merged by union. | You write a general application, a web service or a script. |
-| You write rollup state transitions: a step from root `r` to root `r'` that can compose with the next step. | You need a consensus protocol (leader election, fork choice). quotient-lang states agreement as a fact about histories, not as a protocol. |
-| You must know which transaction pairs depend on order (the MEV surface), as a report. | You need only a ledger of records with no state transitions: use a database. |
+| Task | quotient-lang? | Use instead |
+| --- | --- | --- |
+| A transfer on a ledger: a step moves units from the sender to the receiver, and a debit from an account with 0 units gives `none` (G1) | yes | |
+| A UTxO spend: a spend moves the value of an output to a different key, and a second spend of the same output gives `none` (G2) | yes | |
+| A mempool merge: a mempool is a finite set of authorized transactions, thus a merge does not use the order of the two pools (G3) | yes | |
+| A BLS quorum: `agg` joins a bag of signatures. A bag has no order, thus `agg` needs a commutative operation, and the checker gives `REFUSE_BAG_NONCOMM` without that law (G4) | yes | |
+| A rollup of `Valid` claims: a claim changes a store with the Merkle root `r` into a store with the Merkle root `r2`, and `compose` joins two claims (G5) | yes | |
+| An EVM contract | no | Solidity or a different EVM language (quotient-lang has no EVM target) |
+| A consensus protocol: leader election or fork choice | no | a protocol model (for example TLA+) and node code in a general-purpose language (quotient-lang states agreement as a fact about histories, not as a protocol) |
+| A general application, a web service or a script | no | a general-purpose language, for example Rust or Python |
+| A record ledger: records with no state transitions | no | a database |
+
+`skills/quotient-lang/SKILL.md` gives the examples G1 to G5 (the files of
+`examples/skill/`). `AGENTS.md` gives the loop and the commands for an
+agent.
+
+## Status
+
+S15: the skill (`skills/quotient-lang/SKILL.md`), the graded examples G1
+to G5 (`examples/skill/`), `AGENTS.md` and this table (A3 and A5). The
+code is the permit-lang 18deea2 kernel with R0 (no trap) and
+`REFUSE_NOT_IN_DESIGN` (S1). The slices S2 to S8 add the types of the
+design: the value layer (`Amount` with `Maybe` arithmetic, `Bag`, `Value`,
+`Balance`, `Delta`; S2), the set layer (`Pfin`, `Key`, `Footprint`; S3),
+the transaction layer (`Body`, `Witness`, `AuthTx`, `Mempool`, `Sig`,
+`agg`, `QC`; S4), the footprint checker with `State`, `Eff`, `step` and
+`Ind` (S5), `Trace` and `Blockchain` (S6), `Ledger` with `apply` and
+`query` (S7), and `FinMap`, `root`, `UTxO`, `Valid` and `compose` (S8).
+Two targets exist: the Wasm step modules with their footprints and the
+node `quotientd` (T1; S9, S10 and S10b), and the JSON law report
+`langc report` (T3, S11). The agent items A1, A2 and A4 exist:
+`langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14). The
+next slices are S16 (A6, the token comparison), S17 (T2, the ZK circuit
+IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
+`docs/STATUS.md` and `docs/VALIDATION.md` are kit text until S19.
+`docs/PLAN.md` section 12 gives each slice.
 
 ## Files
 
-- `docs/PLAN.md`: the readings, the base names, the laws, the targets, the
-  slices and the rulings.
 - `design/DESIGN.md`: the request, the rulings, the rectification of the
   two designs, the D1 digest and the D2 text. It is verbatim. Do not edit
   it.
+- `docs/PLAN.md`: the readings, the base names, the laws, the targets, the
+  slices and the rulings.
 - `AGENTS.md`: how an agent works in this repo.
-- `SPEC.md`: the specification (kit text until the close slice).
+- `skills/quotient-lang/SKILL.md`: the skill for an agent. Its examples G1
+  to G5 are the files of `examples/skill/`.
+- `SPEC.md`: the specification (kit text until the close slice S19).
+- `src/`: `langc` (C99, TinyCC): the front end `src/front/`, the Wasm
+  writer `src/wasm.c` and the MCP server `src/mcp.c`.
+- `node/`: `quotientd`, the node, with its Wasm engine, SHA-256 and
+  BLS12-381.
+- `domain/domain.lang`: the domain. `examples/`: the example programs.
+  `examples/demo/`: the demos E1 to E6.
+- `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`) and
+  their rows. `test/skill/` holds the negative SKILL.md fixtures.
 - `formers/FORMERS.md`: the type formers. `formers/tcc-wasm.md` gives their
   status on the tcc-wasm host.
 - `probe/CAPABILITY.md`: the host probe.
 - `docs/STATUS.md` and `docs/VALIDATION.md`: the status and the gate
-  results.
-- `docs/host/README.md`: how to build and test the host kit.
+  results (kit text until S19).
+- `docs/host/README.md`: how to build and test the host kit, and the CLI.
+  `docs/CHECK-JSON.md`, `docs/MCP.md` and `docs/REPORT-JSON.md`: the JSON
+  line, the MCP server and the law report.
 
 ## Gate
 

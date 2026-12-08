@@ -1,0 +1,63 @@
+-- G5 (S15, Q-S15-2 (a)): a rollup of two Valid claims. The module is the
+-- module of examples/demo/e4.lang. Valid r r2 is a truncated claim: a
+-- trace changes a store with the Merkle root r into a store with the
+-- Merkle root r2. compose joins two claims when the end root of the first
+-- claim is the start root of the second claim. The families have no step,
+-- thus each trace keeps the state. Kit mode: Nat and the Nat literals are
+-- kit items.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Utxo : Size -> Key
+
+family Spend := sp (src : Size) (dst : Size)
+  footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+def tEff : isSet Eff := effIsSet
+
+def s0 : Store := fmPut (Utxo sz0) 5 (fmPut (Utxo sz0) 3 (fmPut (Utxo (szS sz0)) 7 fmEmpty))
+
+def s1 : Store := fmPut (Utxo sz0) 5 (fmPut (Utxo (szS sz0)) 7 fmEmpty)
+
+def s2 : Store := fmPut (Utxo (szS sz0)) 7 (fmPut (Utxo sz0) 5 fmEmpty)
+
+def t1 : Trace := [bodySpend (sp sz0 (szS sz0))]
+
+def t2 : Trace := [bodyMint (mt (szS (szS sz0)) 5)]
+
+-- Claim a b is the witness type of Valid (storeRoot a) (storeRoot b): the
+-- two stores, the trace and three paths.
+def Claim : Store -> Store -> Type 0 :=
+  fun (a : Store) (b : Store) => Sigma (x : Store) (Sigma (y : Store) (Sigma (u : Trace) (Prod (Path Digest (storeRoot x) (storeRoot a)) (Prod (Path Digest (storeRoot y) (storeRoot b)) (Path (Maybe State) ([[u]] (storeState x)) (some (storeState y)))))))
+
+-- v1: fmOver removes an old write. v2: fmComm changes the order of two
+-- entries.
+def v1 : Valid (storeRoot s0) (storeRoot s1) :=
+  trunc1 (Claim s0 s1) (pack s0 (pack s1 (pack t1 (pair refl (pair refl (fun (i : I) => some (storeState (fmOver (Utxo sz0) 5 3 (fmPut (Utxo (szS sz0)) 7 fmEmpty) i))))))))
+
+def v2 : Valid (storeRoot s1) (storeRoot s2) :=
+  trunc1 (Claim s1 s2) (pack s1 (pack s2 (pack t2 (pair refl (pair refl (fun (i : I) => some (storeState (fmComm (Utxo sz0) (Utxo (szS sz0)) 5 7 fmEmpty refl i))))))))
+
+def v12 : Valid (storeRoot s0) (storeRoot s2) :=
+  compose (storeRoot s0) (storeRoot s1) (storeRoot s2) v1 v2
+
+def rootStart : Digest := storeRoot s0
+
+def rootEnd : Digest := storeRoot s2
+
+def sameRoot : Flag := natEq (storeRoot s0) (storeRoot s2)

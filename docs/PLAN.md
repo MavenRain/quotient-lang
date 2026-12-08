@@ -17,7 +17,21 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S14 DONE (2026-12-07): A4. `langc [--kit] mcp` runs a stdio
+Status: S15 DONE (2026-12-07): A3 and A5.
+`skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes) holds front
+matter, Routing rule, The loop, Verbs and 5 graded examples G1 to G5
+(`examples/skill/g1-transfer.lang` to `g5-rollup.lang` plus `kit.txt`;
+g1 and g4 guest, g2, g3 and g5 kit; 3 `langc eval` rows each plus the G4
+repair pair on `examples/demo/e5.lang` exiting 1 with
+`REFUSE_BAG_NONCOMM`). `build/skilltool` (`test/skilltool.c`) verifies
+each program block, each command row and the row count per example.
+The gate checks 5 programs, 5 quotes and 21 outputs. It checks three
+negative fixtures in `test/skill/` and generates a fourth case with a
+misspelled command name. `AGENTS.md` (176 lines, 7
+sections in the permit/cairn shape) and `README.md` (85 lines) are in
+their S15 form with a byte-equal 3-column when-to-use table (5 yes rows
+G1 to G5, 4 no rows).
+S14 DONE (2026-12-07): A4. `langc [--kit] mcp` runs a stdio
 JSON-RPC 2.0 MCP server in C99 (`src/mcp.c`, `src/mcp.h`,
 `src/jsonin.c`, `src/jsonin.h`, `src/jsonout.c`, `src/jsonout.h`,
 `src/main.c`) on stdin and stdout with protocol `2025-11-25`, a 1 MiB
@@ -28,7 +42,9 @@ specification in `docs/MCP.md` and a pointer in `docs/host/README.md`.
 `test/mcp/` holds 6 golden rows (`check`, `errors`, `fmt`, `kit-check`,
 `lifecycle`, `report`), `build/mcptool` runs them, and the gate mcp
 block checks 6 mcp rows, 3 of 3 negatives, 3 of 3 tools, 1 of 1 long
-line and 3 of 3 CLI byte-equality rows.
+line and 3 of 3 CLI byte-equality rows (commit 4e6ebe2 adds 2 of 2
+mcp stdio rows for closed stdout and 1 MiB CRLF; S15 u1 re-gate EXIT 0,
+PEAK_KB 977664, 10 of 10 mutants KILLED).
 S13 DONE (2026-12-06): A2. `langc [--kit] check [--json] PROG`
 (and `PROG --json`) prints one compact v1 JSON line to stdout from
 `src/front/json.c` and `src/front/json.h` on exit 0 (accepted) or 1
@@ -115,8 +131,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S15 (A3 and
-A5: `SKILL.md`, G1 to G5, `AGENTS.md` and the README table final).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S16 (A6:
+the token comparison on G1 to G5 in quotient-lang, Python and Rust).
 
 ## 1. Rulings
 
@@ -623,9 +639,9 @@ row_count: uleb
 |---|---|---|
 | A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 DONE: `langc [--kit] fmt PROG [--check]` (`src/front/fmt.c`, `fmt.h`), stdout only, exit 0, 1 or 2; comments at column 0 above the decl; the sugar spellings win; goldens and `refused.txt` in `test/fmt/`, `test/fmttool.c` and the gate fmt block (Q-S12-1 (a) to Q-S12-4 (a)) |
 | A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 DONE: `langc [--kit] check [--json] PROG` and `PROG --json` (`src/front/json.[ch]`, `src/main.c`), stdout compact JSON on exit 0 or 1, stderr text on exit 2; spans and `diag_fix` in `base.[ch]`, `lexer.c`, `parser.c`, `check.[ch]`; `hint` for all 27 `REFUSE_*` codes; `docs/CHECK-JSON.md`, `test/json/` (34 rows, 31 `.fix`), `fronttool fix`, `reporttool` cross-check and the gate json block (Q-S13-1 (a) to Q-S13-4 (a)) |
-| A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 |
+| A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 DONE: `skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes; front matter, Routing rule, The loop, Verbs, G1 to G5 with 21 command rows including the G4 repair pair on `examples/demo/e5.lang`), `examples/skill/g1-transfer.lang` to `g5-rollup.lang` and `kit.txt` (g1 and g4 guest; g2, g3 and g5 kit; 3 eval rows each), `test/skilltool.c`, `test/skill/` (3 negative fixtures and a generated gate case), `Makefile` `build/skilltool` and the gate `# skill rows` block (Q-S15-1 (a) to Q-S15-3 (a), Q-S15-5 (a), Q-S15-8 (a)) |
 | A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 DONE: `langc [--kit] mcp` (`src/mcp.[ch]`, `src/jsonin.[ch]`, `src/jsonout.[ch]`, `src/main.c`), JSON-RPC 2.0 on stdin and stdout, protocol `2025-11-25`, 1 MiB line cap, methods `initialize`, `ping`, `tools/list`, `tools/call`, tools `check`, `fmt`, `report` with `path`, `docs/MCP.md`, `docs/host/README.md`, `test/mcptool.c`, `test/mcp/` (6 rows) and the gate mcp block (Q-S14-1 (a) to Q-S14-7 (a)) |
-| A5 | AGENTS.md and a README when-to-use table | this seed has both; the final form at S15 |
+| A5 | AGENTS.md and a README when-to-use table | this seed has both; S15 DONE: `AGENTS.md` (176 lines, 7 sections in the permit/cairn shape) and `README.md` (85 lines) with byte-equal 3-column table (`Task`, `quotient-lang?`, `Use instead`: 5 yes rows G1 to G5, 4 no rows) and S15 Status and Files; `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` wait for S19 (Q-S15-4 (a), Q-S15-6 (a)) |
 | A6 | token count against Python and Rust | the G1 to G5 programs in the three languages, one tokenizer; S16 |
 
 ## 10. Demo rows
@@ -676,8 +692,8 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S11 | T3: the JSON law report, `docs/REPORT-JSON.md`, the shard letters (X20). | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 0 failures). Mutants: 18 of 18 KILLED. |
 | S12 | A1: canonical forms and `langc fmt`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 0 failures). Mutants: 6 of 6 KILLED. |
 | S13 | A2: `langc check --json`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 0 failures). Mutants: 9 of 9 KILLED (8 mutants, M6a and M6b). |
-| S14 | A4: `langc mcp`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 3 of 3 mcp cli equal, 0 failures). Mutants: 8 of 8 KILLED (M1 in src/mcp.h, M2 to M6 in src/mcp.c, M7 in src/main.c, M8 in src/jsonin.c). |
-| S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | |
+| S14 | A4: `langc mcp`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 3 of 3 mcp cli equal, 0 failures). Mutants: 8 of 8 KILLED (M1 in src/mcp.h, M2 to M6 in src/mcp.c, M7 in src/main.c, M8 in src/jsonin.c). USER commit 4e6ebe2 (tree 47ee4cb9; +72/-14 across 5 files: exit 2 on closed stdout and 1 MiB cap for LF and CRLF) re-gated in S15 u1: serial gate EXIT 0 (same 54 base counts, fmt 86/218/12/9/15, json 34/27 of 27/31/9, mcp 6/3 of 3/3 of 3/1 of 1/2 of 2 stdio/3 of 3 cli equal, 0 failures, PEAK_KB 977664); Mutants: 10 of 10 KILLED (M1 to M8 plus M9 closed stdout in src/main.c and M10 CRLF 1 MiB limit in src/mcp.c). |
+| S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 3 of 3 skill negatives, 0 failures). Mutants: 9 of 9 KILLED (M1 to M3 in test/skilltool.c, M4 to M6 in skills/quotient-lang/SKILL.md, M7 in examples/skill/g1-transfer.lang, M8 in examples/skill/g2-utxo.lang, M9 in examples/skill/kit.txt). |
 | S16 | A6: the token comparison. | |
 | S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | |
 | S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | |
@@ -1317,10 +1333,11 @@ recommendation (a).
 - Q-S10-55: the other docs. RULED (a) by the USER, 2026-11-29 (S10): the
   S10 close (and S10b close, Q-S10b-26 (a); S11 close, Q-S11-28 (a);
   S12 close, Q-S12-5 (a); S13 close, Q-S13-5 (a); S14 close, Q-S14-11
-  (a)) edits docs/PLAN.md only. SPEC.md, STATUS.md, VALIDATION.md and
-  README.md are behind, for a later docs slice (S11 u5 added
-  docs/REPORT-JSON.md; S13 u4 added docs/CHECK-JSON.md; S14 u4 added
-  docs/MCP.md).
+  (a); S15 close, Q-S15-4 (a)) edits docs/PLAN.md only. SPEC.md,
+  docs/STATUS.md and docs/VALIDATION.md stay behind for S19 (S11 u5
+  added docs/REPORT-JSON.md; S13 u4 added docs/CHECK-JSON.md; S14 u4
+  added docs/MCP.md; S15 u3 added skills/quotient-lang/SKILL.md; S15 u4
+  updated AGENTS.md and README.md to S15).
 - Q-S10-56: the witness call of `ind`. RULED (a) by the USER, 2026-11-29
   (S10): the premise of Q-S10-51 was wrong: `quotientd ind` made no
   call, thus a bad witness line was a good line for ind. ind calls only
@@ -1746,3 +1763,57 @@ recommendation (a).
   in S10b, S11, S12 and S13: part 1 before the gate (section 9 A4, the
   Q-S10-55 note and these rows), and part 2 after the gate (Status, Next
   S15 and the S14 row counts from the close gate).
+- Q-S15-s1-1: the S14 base commit. RULED (a) by the USER, 2026-12-07
+  (S15 s1): accept commit 4e6ebe2 (parent 4624124, tree 47ee4cb9; 5
+  files +72/-14, 169 diff lines vs gated tree c9888f14) as the S15 base,
+  audit the delta and gate it again as u1 before any S15 edit. S15 u1
+  (2026-12-07) found 0 audit issues and passed the re-gate: EXIT 0, 0
+  FAIL, 0 diags, PEAK_KB 977664, 54 base counts diff 0 vs
+  `W/s14/u4-gate/u4-gate-counts.txt` (`bef4d8e6`), fmt 86/218/12/9/15 exact,
+  json 34/27 of 27/31/9 exact, mcp 6/3 of 3/3 of 3/1 of 1/2 of
+  2 stdio/3 of 3 cli equal exact, 10 of 10 mutants KILLED (M1 to M8
+  plus M9 closed stdout in `src/main.c` and M10 CRLF 1 MiB limit in
+  `src/mcp.c`), restore PASS and Q guard same.
+- Q-S15-1: the skill layout. RULED (a) by the USER, 2026-12-07 (S15
+  s1): use the permit-lang 279f3c2 shape: `skills/quotient-lang/SKILL.md`
+  with front matter; `examples/skill/g1..g5` and `kit.txt`;
+  `test/skilltool.c` (each program block equals its file, each command
+  has its exit sentence); 3 negative fixtures in `test/skill/`; and the
+  gate block `# skill rows` after `# mcp rows: end`.
+- Q-S15-2: the G programs. RULED (a) by the USER, 2026-12-07 (S15 s1):
+  add 5 new files in `examples/skill/`: `g1-transfer.lang`,
+  `g2-utxo.lang`, `g3-mempool.lang`, `g4-quorum.lang` and
+  `g5-rollup.lang`. G2, G3 and G5 take the module of demo E1/E2, E3 and
+  E4; G1 comes from `ledger.lang`, G4 from `qc.lang` and `agg.lang`.
+  Each file has 3 `langc eval` rows for S16. A file is a guest file
+  where it can be (g1 and g4), and a kit file only for a kit-only name
+  (g2, g3 and g5 in `examples/skill/kit.txt`).
+- Q-S15-3: the repair pair. RULED (a) by the USER, 2026-12-07 (S15 s1):
+  include one pair in G4 on demo E5 (`build/langc --kit check --json
+  examples/demo/e5.lang`, exit 1, `REFUSE_BAG_NONCOMM`), with
+  `g4-quorum.lang` as the repair. Add no new refused file and no new
+  verb.
+- Q-S15-4: the docs shape. RULED (a) by the USER, 2026-12-07 (S15 s1):
+  rewrite `AGENTS.md` in the permit/cairn shape (Routing rule, The loop,
+  Status at S15, Commands that work now, Rules for a change, When to use
+  quotient-lang with 3 columns Task, quotient-lang?, Use instead, 5 yes
+  rows G1 to G5 and 4 no rows for an EVM contract, a consensus protocol,
+  a general application and a record ledger, and Files). Give `README.md`
+  the same table, with Status and Files true at S15. `SPEC.md`,
+  `docs/STATUS.md` and `docs/VALIDATION.md` wait for S19.
+- Q-S15-5: the SKILL.md size. RULED (a) by the USER, 2026-12-07 (S15
+  s1): keep the unit target at most 500 lines and 17000 bytes as a check
+  of the u3 plan in W, with no gate size row.
+- Q-S15-6: the doc check. RULED (a) by the USER, 2026-12-07 (S15 s1):
+  allow 0 new problems in `doc-check.pl`. Fix any Q-S14-10 (a) base
+  problem found in `AGENTS.md`, `README.md` or `SKILL.md`; keep base
+  problems in untouched files (all 4 base problems are outside S15
+  files, so the accepted base count stays 4).
+- Q-S15-7: the unit split. RULED (a) by the USER, 2026-12-07 (S15 s1):
+  split S15 into 5 units u1 to u5 (u1 re-gate, u2 G1 to G5, u3 skilltool
+  and SKILL.md, u4 AGENTS.md and README.md, u5 close in S14 close form),
+  with full serial gates at u1, u3 and u5 and mini gates at u2 and u4.
+- Q-S15-8: the SKILL.md line budget. RULED (a) by the USER, 2026-12-07
+  (S15 s4): keep the 5 applied G files (251 lines, 9584 bytes) and write
+  compact `SKILL.md` prose to fit the Q-S15-5 target (u3 file: 496
+  lines, 16608 bytes).

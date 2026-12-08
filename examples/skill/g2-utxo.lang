@@ -1,0 +1,45 @@
+-- G2 (S15, Q-S15-2 (a)): a UTxO spend. The module is the module of
+-- examples/demo/e1.lang. Mint makes an output with the value 5, and Spend
+-- moves the value of an output to a different key. A second spend of the
+-- same output gives none. Kit mode: Nat and the Nat literals are kit items.
+def Val : Type 0 := Nat
+
+keyspace Utxo : Size -> Key
+
+family Mint := mt (mkey : Size) (mval : Nat) footprint b reads [Utxo(b.mkey)] writes [Utxo(b.mkey)]
+
+family Spend := sp (src : Size) (dst : Size)
+  footprint b reads [Utxo(b.src), Utxo(b.dst)] writes [Utxo(b.src), Utxo(b.dst)]
+
+def chk : Nat -> Maybe Nat := fun (n : Nat) => flagIf (natEq n 0) none (some n)
+
+step Mint q := [
+  get v := Utxo(q.mkey),
+  set Utxo(q.mkey) := 5
+]
+
+step Spend s := [
+  get v := Utxo(s.src), get d := Utxo(s.dst),
+  let c := chk v,
+  set Utxo(s.src) := 0, set Utxo(s.dst) := c
+]
+
+def s0 : State := fun (k : Key) => 0
+
+def tSpend : Trace := [bodyMint (mt sz0 5)] ++ [bodySpend (sp sz0 (szS sz0))]
+
+def tTwice : Trace := tSpend ++ [bodySpend (sp sz0 (szS (szS sz0)))]
+
+-- valueAt runs a trace from s0 and reads the key Utxo(k) of the result.
+def valueAt : Size -> Trace -> Maybe Val :=
+  fun (k : Size) (t : Trace) => option none (fun (s : State) => some (s (Utxo k))) ([[t]] s0)
+
+def lawMoved : Path (Maybe Val) (valueAt (szS sz0) tSpend) (some 5) := refl
+
+def lawTwice : Path (Maybe Val) (valueAt (szS (szS sz0)) tTwice) none := refl
+
+def moved : Maybe Val := valueAt (szS sz0) tSpend
+
+def spent : Maybe Val := valueAt sz0 tSpend
+
+def spentTwice : Maybe Val := valueAt (szS (szS sz0)) tTwice
