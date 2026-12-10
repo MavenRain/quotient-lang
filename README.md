@@ -27,6 +27,10 @@ agent.
 
 ## Status
 
+S17: the ZK circuit IR (T2). `langc circuit` emits step-relation words
+(BN254 and BabyBear), `--witness FILE` emits the witness block and
+`--compose DEF` emits the aggregation record. `halo2print`,
+`plonky3print` and `llzkprint` print circuits from the words stream.
 S16: the token comparison (A6). G1 to G5 are also in Python and in Rust
 (`test/baseline/`). `docs/TOKEN-BASELINE.md` gives the bytes, the SHA-256
 and an offline token estimate (`ceil(bytes / 4)`) of each of the 15
@@ -45,9 +49,15 @@ Two targets exist: the Wasm step modules with their footprints and the
 node `quotientd` (T1; S9, S10 and S10b), and the JSON law report
 `langc report` (T3, S11). The agent items A1, A2 and A4 exist:
 `langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14). The
-next slices are S17 (T2, the ZK circuit IR), S18 (policy normal forms)
-and S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
-are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
+next slices are S18 (policy normal forms) and S19 (the close).
+`SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` are kit text until
+S19. `docs/PLAN.md` section 12 gives each slice.
+
+S17 (T2) adds `langc circuit`.
+`build/langc --kit circuit PROG --compose DEF` writes the aggregation
+record of the compose def `DEF`: one line of numeric words whose first
+word is `4`, with the assumption `rootInj`. `examples/compose-steps.lang`
+gives a compose example with three distinct Merkle roots.
 
 ## Files
 

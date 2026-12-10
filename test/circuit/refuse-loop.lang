@@ -1,0 +1,28 @@
+-- A circuit refuse row (S17 u2, Q-S17-4 (a)), refusal 3: the fold count n is not a constant.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Loop := mk (acct : Size) (n : Nat) footprint b reads [Bal(b.acct)] writes [Bal(b.acct)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+def loopAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (n : Nat) => fold (fun (acc : Nat) => natSub acc 1) x n
+
+step Loop s := [
+  get cur := Bal(s.acct),
+  set Bal(s.acct) := loopAdd cur (n s)
+]

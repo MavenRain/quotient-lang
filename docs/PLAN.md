@@ -17,7 +17,22 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S16 DONE (2026-12-08): A6. `docs/TOKEN-BASELINE.md` (163 lines)
+Status: S17 DONE (2026-12-10): T2 (Q-R8 (a)), the ZK circuit IR ported
+from zkml-lang. `langc circuit` (`src/circuit.c`, 2814 lines) emits the
+step-relation words stream (BN254 faithful u64 and BabyBear
+`noOverflow`). `--witness FILE` writes the witness block and `--compose
+DEF` writes the aggregation record (first word `4`, assumption
+`rootInj`, no in-circuit verifier: open item K8). Three printers emit
+circuits from the words stream: `halo2print` (`src/halo2.c`, 983 lines),
+`plonky3print` (`src/plonky3.c`, 898 lines) and `llzkprint`
+(`src/llzk.c`, 423 lines), with `src/fr.c` (289 lines) for the field
+words (Q-S17-1 (c)). The gate checks 7 circuit goldens, 12 circuit
+refusals, 10 halo2 refusals, 10 plonky3 refusals, 17 llzk refusals and
+77 fr vectors. The offline `make halo2-check` (4 accepted, 8 rejected)
+and `make plonky3-check` (2 accepted, 4 rejected, 0 warnings) are not in
+`make check` (Q-S17-38 (a)). Mutants: 8 of 8 KILLED. `AGENTS.md` (208
+lines) and `README.md` (110 lines) are updated to S17.
+S16 DONE (2026-12-08): A6. `docs/TOKEN-BASELINE.md` (163 lines)
 compares the 5 graded examples G1 to G5 in quotient-lang
 (`examples/skill/`), Python (`test/baseline/g1-transfer.py` to
 `g5-rollup.py`, stdlib only) and Rust (`test/baseline/rust/` crate
@@ -148,8 +163,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S17 (T2:
-the ZK circuit IR, ported from zkml-lang).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S18 (policy
+normal forms, D1 sec 12, Q-R7 (a)).
 
 ## 1. Rulings
 
@@ -244,7 +259,7 @@ name: a program that uses it gets a refusal (section 7).
 | X16 | `Pfin A`, `in`, `union`, `Mempool = Pfin AuthTx` | sec 6 | (none) | KEEP: gossip merge is union. S3 DONE: `Pfin A`, `in` and `union`. `Mempool` moves to S4, because it needs `AuthTx` (S4). S4 DONE: `Mempool = Pfin AuthTx` in the auth prelude | S3, S4 |
 | X17 | `reads`, `writes : Body -> Pfin Key`; frame law gives commute | sec 7 | (none) | KEEP: the core checker feature (section 5) | S5 |
 | X18 | `FinMap Key Val`, `canon`, `root`, inclusion proof, `Digest` | sec 12 | (none) | KEEP: binding is assumption O1; policy normal forms later (Q-R7 (a)). S8 DONE: the Store `FinMap` prelude HIT with the path generators `fmOver` and `fmComm`, and the lookup (Q-S8-1 (a)); the bridge `storeState` with the SIG_PROGRAM row `valZero` (Q-S8-2 (a)); `canon` on the generated `keyLe` (Q-S8-5 (a)), with `canonIsSorted`; `root` is a Merkle fold on a right spine over `canon` (Q-S8-3 (b), Q-S8-7 (a)), with `storeLeaf`, `nodeDigest` and `storeRoot`; the inclusion verifier `inclVerify` and the lemma `inclSound` (Q-S8-8 (b)); `nat_le_open` in eval.c (Q-S8-9 (a)); examples/finmap.lang, keyorder.lang, merkle.lang, incl-sound.lang | S8 |
-| X19 | `Valid r r'`, `compose` | sec 13 | (none) | KEEP: the T2 circuit emits `Valid`; `compose` uses L4 and O1 once. S8 DONE: the prelude defs `Valid r r'` (a `Trunc1` over two stores `s`, `s2` and a trace `t`, with `storeRoot s = r` and `storeRoot s2 = r'`) and `compose` (Q-S8-4 (a)); `langc check --json` of examples/valid.lang lists `rootInj` in `axioms`. The T2 circuit stays S17 | S8, S17 |
+| X19 | `Valid r r'`, `compose` | sec 13 | (none) | KEEP: the T2 circuit emits `Valid`; `compose` uses L4 and O1 once. S8 DONE: the prelude defs `Valid r r'` (a `Trunc1` over two stores `s`, `s2` and a trace `t`, with `storeRoot s = r` and `storeRoot s2 = r'`) and `compose` (Q-S8-4 (a)); `langc check --json` of examples/valid.lang lists `rootInj` in `axioms`. S17 DONE: `langc circuit` emits step-relation circuits for `Valid` and the aggregation record for `compose` (Q-S17-2 (a), Q-S17-3 (a), Q-S17-31 (a), Q-S17-32 (a)); `halo2print`, `plonky3print` and `llzkprint` print the step circuits (Q-S17-1 (c)); `examples/compose-steps.lang` | S8, S17 |
 | X20 | shards: `Trace (B1 + B2) ~ Trace B1 x Trace B2` | sec 11 | (none) | KEEP as a T3 report fact (cross-shard letter count), no type. S11 DONE: `langc report` emits `shards` with `touched`, `cross_shard_letter_count`, `cross_shard_letters` and the `D` graph `components` (Q-S11-5 (a), Q-S11-20 (a) to Q-S11-23 (a)) | S11 |
 | X21 | `D = (Body x Body) minus Ind`, the MEV surface | sec 14 | Summary | KEEP: T3 lists the `D` pairs. S6 DONE: front.c generates `D : Body -> Body -> Flag`, the negation of `ind` (Q-S6-7 (a)); S11 DONE: `langc report` lists every non-`ind` pair in `d_surface` (`dep` as `always`, `ind-if` as `conditional`; Q-S11-2 (a), Q-S11-10 (a)) | S6, S11 |
 
@@ -461,7 +476,7 @@ Notes:
 | L4 | `[[t ++ u]] = [[t]] ; [[u]]`, and `[[ ]]` is the unique monoid map that extends `step` (D1 sec 8). | prelude. S6 DONE: `evalAppend` by a dependent `Trace` elim (Q-S6-27 (a)); examples/eval-append.lang |
 | L5 | No-malleability: equal bodies give equal `AuthTx`; txid reads `Body` only. | checker: a step or txid that reads a `Witness` is refused. S4 DONE for `txid` and the `Body` slot: `REFUSE_WITNESS_READ` (Q-S4-2 (a)), and the prelude lemma `authTxEq` (Q-S4-7 (a)); examples/authtx.lang. S5 DONE for `step`: a footprint family that mentions `Witness`, `Authorized` or `AuthTx` gives `REFUSE_WITNESS_READ` (step-reads-witness.lang, step-reads-witness-alias.lang). |
 | L6 | Nerode right congruence: `t ~N u` gives `t ++ k ~N u ++ k`. | prelude. S7 DONE: `nerodeRight` from `evalAppend` and bind (Q-S7-1 (a)), with `nerodeCat`, `nerodeRefl`, `nerodeSym` and `nerodeTrans`; examples/nerode.lang, nerode-end.lang |
-| L7 | `Valid` compose: `Valid r r'` and `Valid r' r''` give `Valid r r''`. Uses L4 and O1 once. | prelude; T2 emits it. S8 DONE: the prelude def `compose`, with `evalAppend` (L4) and the O1 row `rootInj` (Q-S8-4 (a)); examples/valid.lang |
+| L7 | `Valid` compose: `Valid r r'` and `Valid r' r''` give `Valid r r''`. Uses L4 and O1 once. | prelude; T2 emits it. S8 DONE: the prelude def `compose`, with `evalAppend` (L4) and the O1 row `rootInj` (Q-S8-4 (a)); examples/valid.lang. S17 DONE: `langc circuit --compose DEF` emits the numeric aggregation record (first word `4`) with the assumption `rootInj` (Q-S17-3 (a), Q-S17-31 (a), Q-S17-32 (a)); `examples/compose-steps.lang` |
 | L8 | `Delta`: `a - a = 0`; `Balanced` is closed under `+`. | prelude, S2 DONE: `deltaSelf` (`a - a = 0`), `balancedAdd` (Q-S2-6 (a)) and `balancedNeg` (section 4); `examples/value.lang` |
 | L9 | `eval` factors through `Blockchain` (X6). | by construction. S6 DONE: `chainEval` of `chainOf t` is `traceEval t` by refl (Q-S6-4 (a)); examples/chain.lang |
 
@@ -536,9 +551,13 @@ signature of REFUSE_SIG with the section 4 names (Q-S1-3 (a)). S2 adds
   (`quotientd`, C99 that TinyCC builds) applies traces, merges the mempool
   by union, and answers queries. It binds SHA-256 in S10 and BLS12-381 in
   S10b (crypto ruling). S9, S10 and S10b.
-- T2 (later, Q-R8 (a)): ZK circuit IR. Emit `Valid r r'` as a circuit, and
-  `compose` as recursive aggregation. Port the zkml-lang Circuit IR
-  (section 11). S17.
+- T2 (Q-R8 (a)): ZK circuit IR, ported from zkml-lang (section 11). S17
+  DONE: `langc circuit` emits the step-relation words stream (BN254
+  faithful u64 and BabyBear `noOverflow`), `--witness FILE` writes the
+  witness block and `--compose DEF` writes the aggregation record (first
+  word `4`, assumption `rootInj`, no in-circuit verifier: open item K8).
+  Three printers emit circuits from the words stream: `halo2print`,
+  `plonky3print` and `llzkprint` (Q-S17-1 (c)).
 - T3: JSON law report: the footprints, the `Ind` matrix and `D` (the MEV
   surface), each law discharged, the assumptions O1 to O3, the
   cross-shard letter count (X20). `docs/REPORT-JSON.md`. S11 DONE:
@@ -681,7 +700,7 @@ row_count: uleb
 | relay-lang | 9109e2a | kernel and R0 source (S1 candidate) |
 | quorum-lang | 4537d57 | `Pfin` (FMSet), CRDT merge, IVC compose |
 | merge-lang | 7bbcd58 | semilattice merge laws (S1b induction port), Wasm merge engine (S7) |
-| zkml-lang | 968dce4 | Circuit IR (T2) |
+| zkml-lang | b06c0e8 | Circuit IR (T2, S17) |
 | zkpolicy-lang | 1d263fb | ZK verifier |
 | leaf-lang | 5ccc494 | gate dash-check skip for design/DESIGN.md |
 
@@ -712,7 +731,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S14 | A4: `langc mcp`. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 3 of 3 mcp cli equal, 0 failures). Mutants: 8 of 8 KILLED (M1 in src/mcp.h, M2 to M6 in src/mcp.c, M7 in src/main.c, M8 in src/jsonin.c). USER commit 4e6ebe2 (tree 47ee4cb9; +72/-14 across 5 files: exit 2 on closed stdout and 1 MiB cap for LF and CRLF) re-gated in S15 u1: serial gate EXIT 0 (same 54 base counts, fmt 86/218/12/9/15, json 34/27 of 27/31/9, mcp 6/3 of 3/3 of 3/1 of 1/2 of 2 stdio/3 of 3 cli equal, 0 failures, PEAK_KB 977664); Mutants: 10 of 10 KILLED (M1 to M8 plus M9 closed stdout in src/main.c and M10 CRLF 1 MiB limit in src/mcp.c). |
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 3 of 3 skill negatives, 0 failures). Mutants: 9 of 9 KILLED (M1 to M3 in test/skilltool.c, M4 to M6 in skills/quotient-lang/SKILL.md, M7 in examples/skill/g1-transfer.lang, M8 in examples/skill/g2-utxo.lang, M9 in examples/skill/kit.txt). |
 | S16 | A6: the token comparison. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, review regressions passed, 0 failures). Mutants: 7 of 7 non-equivalent KILLED (M1 in test/tokcount.c, M2 and M3 in docs/TOKEN-BASELINE.md, M4b and M5 to M7 in Makefile; M4a guest G1 with --kit in Makefile EQUIVALENT). |
-| S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | |
+| S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | DONE: serial gate EXIT 0 (82 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 83 valid Wasm modules, 83 notrap Wasm modules, 4 Wasm refusals, 13 step exports, 31 footprint modules, 5788 differential cases with 0 mismatches, 1818 step runs, 27 ind rows, 83 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 314 report rows, report regressions passed, 87 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, 7 circuit goldens, 12 circuit refusals, 13 circuit usage checks, 2 circuit witness goldens, 2 circuit witness prefixes, 6 circuit witness refusals, 5 halo2 reader checks, 6 halo2 writer refusals, 77 fr vectors, 2 halo2 rows, 10 halo2 refusals, 4 halo2-check recipe checks, 6 plonky3 reader checks, 6 plonky3 writer refusals, 4 plonky3 render checks, 2 plonky3 rows, 10 plonky3 refusals, 4 plonky3-check recipe checks, 5 llzk rows, 3 llzk steps, 17 llzk refusals, review regressions passed, 0 failures). Mutants: 8 of 8 KILLED (M1 to M7 in src/circuit.c, M8 in src/main.c; cited from u6, no rerun, Q-S17-37 (a)). Offline (cited, Q-S17-38 (a)): `make halo2-check` 4 accepted and 8 rejected; `make plonky3-check` 2 accepted, 4 rejected and 0 warnings. |
 | S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | |
 | S19 | Close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md, final gate. | |
 
@@ -803,6 +822,11 @@ restore check and a serial gate): 8 KILLED.
   `deltaExt` and `deltaAdd`. `conv_loop` tries `conv_system_same` (the
   same faces in the same order, and each pair of branches equal) first.
   A repin of the kernel must keep it.
+- K8 In-circuit verifier for `compose` (S17, Q-S17-3 (a)): `langc`
+  `circuit --compose DEF` writes an aggregation record (first word `4`)
+  with two `Valid` instances, public roots `r` and `r3`, one equality
+  on `r2` and the assumption `rootInj`. S17 does not emit an in-circuit
+  proof verifier; recursive proof verification stays open.
 
 ## 14. Questions for the USER
 
@@ -1873,3 +1897,111 @@ recommendation (a).
   to 2 programs (`g2-utxo g3-mempool`, failing only on `g2`), yielding 7
   of 7 non-equivalent mutants KILLED (M1, M2, M3, M4b, M5, M6, M7) and
   M4a (guest G1 with `--kit`) equivalent.
+- Q-S17-s1-1: RULED (a), USER, 2026-12-08 (S17 s1): `ffb4d1c` is the S17
+  base; u1 audits the 6-file delta and reruns the gate and S16 mutants.
+- Q-S17-1: RULED (c), USER, 2026-12-08 (S17 s1): port all three printers
+  (`halo2`, `plonky3`, `llzk`); LLZK compares bytes while `llzk-opt` is
+  absent.
+- Q-S17-2: RULED (a), USER, 2026-12-08 (S17 s1): step-relation circuit
+  per lowered step; public inputs roots `r` and `r'`, bounded store root
+  constraints.
+- Q-S17-3: RULED (a), USER, 2026-12-08 (S17 s1): `compose` emits an
+  aggregation record naming `rootInj`; no in-circuit verifier in S17
+  (open item K8).
+- Q-S17-4: RULED (a), USER, 2026-12-08 (S17 s1): add `langc circuit
+  PROG`; keep printers stand-alone; `make check` is C-only; cargo
+  targets stay outside.
+- Q-S17-5: RULED (a), USER, 2026-12-08 (S17 s2): entry-list bound
+  defaults to 4 (`--entries N` up to 64), needing no new `.lang` slot.
+- Q-S17-6: RULED (a), USER, 2026-12-08 (S17 s2): defer `langc mcp`
+  exposure of `circuit` to S19.
+- Q-S17-7: RESOLVED, 2026-12-08 (S17 s2): u1b re-gate matched the 54 S16
+  base counts with 0 diff lines; no base count update needed.
+- Q-S17-8: RULED (a), USER, 2026-12-08 (S17 s2): adapt `plonky3print` to
+  the shared BabyBear arithmetic circuit block, keeping writer and
+  reader.
+- Q-S17-9: RULED (a), USER, 2026-12-08 (S17 s3): symbolic IR evaluation
+  in `src/circuit.c` (ALLOC tuples, LOAD select, IF/SWITCH mux).
+- Q-S17-10: RULED (a), USER, 2026-12-08 (S17 s3): non-exported
+  `lower_store_leaf` in `src/front/lower.c` for `circuit` only;
+  `ir`/`abi`/`build` unchanged.
+- Q-S17-11: RULED (b), USER, 2026-12-08 (S17 s3): faithful u64 words on
+  BN254 via 64-bit decomposition for `add_carry`, `SUB` and `LE`; no
+  `noOverflow`.
+- Q-S17-12: RULED (b), USER, 2026-12-08 (S17 s3): value-producing `EQ`
+  uses an is-zero gadget (`inv`, `z = 1 - d * inv`, `d * z = 0`).
+- Q-S17-13: RULED (a), USER, 2026-12-08 (S17 s4): dynamic key-matching
+  selectors tie reads and writes to bounded slots with last-write-wins
+  aliasing.
+- Q-S17-14: RULED (a), USER, 2026-12-08 (S17 s4): enforce strict `keyLe`
+  on one shared active prefix and require every written key to match an
+  active slot.
+- Q-S17-15: RULED (a), USER, 2026-12-08 (S17 s4): keep BN254 faithful
+  u64 and allow `--field babybear` a documented small-field `noOverflow`
+  (< 2^29).
+- Q-S17-16: RULED (b), USER, 2026-12-08 (S17 s6): delegate u2b slices B
+  and C to one `wf-builder`, with main-loop review, build and smoke
+  checks.
+- Q-S17-17: RULED (a), USER, 2026-12-08 (S17 s9): generic witness block
+  `1 2 8 m <m el> p <p el>` in `halo2print`, dropping zkml-lang Block 2.
+- Q-S17-18: RULED (a), USER, 2026-12-08 (S17 s9): C witness path `langc
+  --kit circuit --witness FILE` via shadow eval in `circuit.c` and
+  `fr.c`.
+- Q-S17-19: RULED (a), USER, 2026-12-08 (S17 s9): one online `cargo
+  fetch --locked` outside the sandbox in u3d, then offline `make
+  halo2-check`.
+- Q-S17-20: RULED (a), USER, 2026-12-08 (S17 s9): Halo2 byte goldens
+  cover the tiny hand-made crate and `step-arith-e1` only.
+- Q-S17-21: RULED (a), USER, 2026-12-08 (S17 s12): hand build u3c in the
+  main loop in three parts (`fr`, `--witness`, fixtures/oracle).
+- Q-S17-22: RULED (a), USER, 2026-12-09 (S17 s19): table-driven Plonky3
+  AIR (one column per value, HEIGHT 1, degree 2, printed `PROGRAM` and
+  `EQS`).
+- Q-S17-23: RULED (a), USER, 2026-12-09 (S17 s19): one online `cargo
+  fetch --locked` outside the sandbox in u4d, then offline `make
+  plonky3-check`.
+- Q-S17-24: RULED (a), USER, 2026-12-09 (S17 s19): Plonky3 byte goldens
+  cover `test/plonky3/tiny/` and `test/plonky3/babybear/`
+  (`step-babybear-e2`).
+- Q-S17-25: RULED (a), USER, 2026-12-09 (S17 s19): delegate u4b to one
+  `wf-builder` from `W/s17/u4b-brief.md`, with main-loop verification.
+- Q-S17-26: RULED (a), USER, 2026-12-09 (S17 s23): drop unused
+  `AirBuilder` import in `src/plonky3.c` and goldens; rerun `make
+  plonky3-check` (0 warnings).
+- Q-S17-27: RULED (a), USER, 2026-12-09 (S17 s25): port `llzkprint` by
+  copying zkml-lang `src/llzk.c` plus the three Q deltas D1 to D3.
+- Q-S17-28: RULED (a), USER, 2026-12-09 (S17 s25): LLZK tests cover 5
+  byte goldens, 3 step accept rows (`arith`, `if`, `default`) and 15
+  refusal rows.
+- Q-S17-29: RULED (a), USER, 2026-12-09 (S17 s25): LLZK goldens and
+  refusals in `make check` plus a one-time zkml-lang source cross check.
+- Q-S17-30: RULED (a), USER, 2026-12-09 (S17 s25): hand build u5b in the
+  main loop from `W/s17/u5b-brief.md` and verify it.
+- Q-S17-31: RULED (a), USER, 2026-12-10 (S17 s28): `compose` record uses
+  numeric words starting with `4` (refused by all 3 printers), names
+  length+ASCII.
+- Q-S17-32: RULED (a), USER, 2026-12-10 (S17 s28): `--compose DEF`
+  requires Nat roots below modulus and def names at args 4 and 5, else
+  `REFUSE_CIRCUIT`.
+- Q-S17-33: RULED (b), USER, 2026-12-10 (S17 s28): u6c updates
+  `README.md`, `AGENTS.md`, `SKILL.md` prose and adds
+  `examples/compose-steps.lang`.
+- Q-S17-34: RULED (a), USER, 2026-12-10 (S17 s28): hand build u6b in the
+  main loop from `W/s17/u6b-brief.md` and verify it.
+- Q-S17-35: RULED, USER, 2026-12-10 (S17 s29): proceed with C-only u6b
+  below the 30 GiB disk floor (29.1 GiB free) with no Rust builds.
+- Q-S17-36: RULED, USER, 2026-12-10 (S17 s29): keep 0 `test/gate.sh`
+  edits in u6b (7 compose rows in `rows.txt`); add `circuit_usage` rows
+  in u6c.
+- Q-S17-37: RULED (a), USER, 2026-12-10 (S17 s33): close runs the serial
+  gate via an idle waiter with a code guard (`9d8b2397`) and cites
+  `mut-u6` (8/8).
+- Q-S17-38: RULED (a), USER, 2026-12-10 (S17 s33): cite offline `make
+  halo2-check` (u3d) and `make plonky3-check` (u4d2); guard covers both
+  crate dirs.
+- Q-S17-39: RULED (a), USER, 2026-12-10 (S17 s33): `README.md` and
+  `AGENTS.md` get S17 close edits; when-to-use tables and `SKILL.md`
+  stay untouched.
+- Q-S17-40: RULED (a), USER, 2026-12-10 (S17 s33): `docs/PLAN.md`
+  section 14 records Q-S17-s1-1 and Q-S17-1 to Q-S17-40 as one short
+  entry each.

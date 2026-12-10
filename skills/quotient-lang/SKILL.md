@@ -495,3 +495,25 @@ The exit code is 0.
 1
 ```
 The exit code is 0.
+
+### Circuit record (S17)
+
+Use `build/langc --kit circuit FILE.lang --compose DEF` to write the
+aggregation record of a `compose` def `DEF` as one line of numeric words
+whose first word is `4`. The body of `DEF` must apply `compose` to 5
+arguments, and arguments 4 and 5 must be def names in the file. Each root
+must evaluate to a `Nat` numeral below the field modulus (`--field bn254`
+is the default; `--field babybear` selects BabyBear); if not, the command
+exits 1 with `REFUSE_CIRCUIT`. Combining `--compose` with `--step`,
+`--witness` or `--entries` exits 2 with `USAGE`, as does a missing or
+empty `--compose` argument.
+
+Rule: the aggregation record assumes `rootInj`, because a root equality
+gives a store equality only under `rootInj`. With each use of the record,
+give the `O1` row of `build/langc --kit report FILE.lang`, and state no
+store equality without it.
+
+In G5 (`examples/skill/g5-rollup.lang`), the three stores `s0`, `s1` and
+`s2` all have the Merkle root `44`, so `v12` records `44` for every root.
+For an example with three distinct Merkle roots (`7`, `16` and `41`), see
+`examples/compose-steps.lang` with def `v12`.

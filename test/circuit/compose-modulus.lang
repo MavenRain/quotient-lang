@@ -1,0 +1,55 @@
+-- A compose circuit refuse row (S17 u6b, Q-S17-32 (a)): --compose v12 with
+-- --field babybear has roots above the BabyBear modulus 2013265921.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Bump := mk (acct : Size) (delta : Nat) footprint b reads [Bal(b.acct)] writes [Bal(b.acct)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+step Bump b := [
+  get cur := Bal(b.acct),
+  set Bal(b.acct) := digestAdd cur (delta b)
+]
+
+def tEff : isSet Eff := effIsSet
+
+def s0 : Store := fmPut (Bal sz0) 2013265921 fmEmpty
+
+def s1 : Store := fmPut (Bal sz0) 2013265924 fmEmpty
+
+def s2 : Store := fmPut (Bal (szS sz0)) 7 s1
+
+def t1 : Trace := [bodyBump (mk sz0 3)]
+
+def t2 : Trace := [bodyBump (mk (szS sz0) 7)]
+
+def q1 : Path (Maybe State) ([[t1]] (storeState s0)) (some (storeState s1)) :=
+  fun (i : I) => some (storeState (fmOver (Bal sz0) 2013265924 2013265921 fmEmpty i))
+
+def q2 : Path (Maybe State) ([[t2]] (storeState s1)) (some (storeState s2)) := refl
+
+def Claim : Store -> Store -> Type 0 :=
+  fun (a : Store) (b : Store) => Sigma (x : Store) (Sigma (y : Store) (Sigma (u : Trace) (Prod (Path Digest (storeRoot x) (storeRoot a)) (Prod (Path Digest (storeRoot y) (storeRoot b)) (Path (Maybe State) ([[u]] (storeState x)) (some (storeState y)))))))
+
+def v1 : Valid (storeRoot s0) (storeRoot s1) :=
+  trunc1 (Claim s0 s1) (pack s0 (pack s1 (pack t1 (pair refl (pair refl q1)))))
+
+def v2 : Valid (storeRoot s1) (storeRoot s2) :=
+  trunc1 (Claim s1 s2) (pack s1 (pack s2 (pack t2 (pair refl (pair refl q2)))))
+
+def v12 : Valid (storeRoot s0) (storeRoot s2) :=
+  compose (storeRoot s0) (storeRoot s1) (storeRoot s2) v1 v2

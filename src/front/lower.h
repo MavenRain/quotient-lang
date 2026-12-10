@@ -16,6 +16,12 @@ int lower_program(Machine *m, IrProgram *prog);
    custom_name NULL. Returns 0 and a diagnostic when out of memory. */
 int lower_footprint(Machine *m, const DeclList *decls, IrProgram *prog);
 
+/* Lowers the PROGRAM definition storeLeaf (type Key -> Val -> Digest) into
+   OUT for the circuit emitter (S17 u2, Q-S17-10 (a)). Sets *FOUND to 0 and
+   returns 1 when the program has no storeLeaf. Returns 0 after a diagnostic
+   when storeLeaf is present and cannot lower. */
+int lower_store_leaf(Machine *m, IrFunc *out, int *found);
+
 /* Writes PROG as text: a `func` line for each entry, then one statement on
    each line. */
 void ir_print(const IrProgram *prog, FILE *out);

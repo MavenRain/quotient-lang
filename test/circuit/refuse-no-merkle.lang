@@ -1,0 +1,19 @@
+-- A circuit refuse row (S17 u2, Q-S17-4 (a)), refusal 4: the program has no storeLeaf, nodeDigest
+-- and emptyDigest.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Bump := mk (acct : Size) (delta : Nat) footprint b reads [Bal(b.acct)] writes [Bal(b.acct)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+step Bump b := [
+  get cur := Bal(b.acct),
+  set Bal(b.acct) := digestAdd cur (delta b)
+]

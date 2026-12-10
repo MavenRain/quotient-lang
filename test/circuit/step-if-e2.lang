@@ -1,0 +1,32 @@
+-- A circuit golden row (S17 u2, Q-S17-4 (a)): a transfer with a Maybe abort. checkSub aborts the
+-- step when the amount is larger than the balance. The row uses --entries 2 and the
+-- BN254 field.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Pay := mk (from : Size) (to : Size) (amt : Nat)
+  footprint b reads [Bal(b.from), Bal(b.to)] writes [Bal(b.from), Bal(b.to)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+def checkSub : Nat -> Nat -> Maybe Nat :=
+  fun (bal : Nat) (amt : Nat) => flagIf (natLe amt bal) (some (natSub bal amt)) none
+
+step Pay p := [
+  get fb := Bal(p.from), get tb := Bal(p.to),
+  let fb2 := checkSub fb (amt p),
+  set Bal(p.from) := fb2, set Bal(p.to) := digestAdd tb (amt p)
+]

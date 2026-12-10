@@ -44,7 +44,18 @@ files of `examples/skill/`).
 an MCP server on stdin and stdout (`docs/MCP.md`). There is no `explain`,
 `base` or `law` verb, and no such tool.
 
-## Status (S16)
+`build/langc --kit circuit FILE.lang --compose DEF` writes the aggregation
+record of the compose def `DEF`: one line of numeric words whose first
+word is `4`. The body of `DEF` must apply `compose` to 5 arguments, and
+arguments 4 and 5 must be def names in the file. Each root must evaluate
+to a `Nat` numeral below the field modulus (`--field bn254` is the
+default; `--field babybear` selects BabyBear); if not, the command exits 1
+with `REFUSE_CIRCUIT`. Rule: the record assumes `rootInj` (a root equality
+gives a store equality only under `rootInj`), so give the `O1` row of
+`build/langc --kit report FILE.lang` with each use, and state no store
+equality without it.
+
+## Status (S17)
 
 The slices S0 to S14 give the kernel with R0 and `REFUSE_NOT_IN_DESIGN`
 (S1), the value layer (`Amount`, `Bag`, `Value`, `Balance`, `Delta`; S2),
@@ -61,10 +72,14 @@ of `test/skill/`, this file and the README table (A3 and A5). S16 adds
 the token comparison (A6): G1 to G5 in Python and in Rust
 (`test/baseline/`), `test/tokcount.c`, `docs/TOKEN-BASELINE.md`, the
 token rows in `test/gate.sh`, the token recipe check in `test/review.sh`,
-`make baseline` and `make tokens`. The next slices are S17 (T2, the ZK
-circuit IR), S18 (policy normal forms) and S19 (the close). `SPEC.md`,
-`docs/STATUS.md` and `docs/VALIDATION.md` are kit text until S19.
-`docs/PLAN.md` section 12 gives each slice.
+`make baseline` and `make tokens`. S17 adds the ZK circuit IR (T2):
+`langc circuit` (step circuits, `--witness FILE` and `--compose DEF`),
+the printers `halo2print`, `plonky3print` and `llzkprint`,
+`examples/compose-steps.lang`, `test/circuit/`, `test/halo2/`,
+`test/plonky3/`, `test/llzk/`, `make halo2-check` and
+`make plonky3-check`. The next slices are S18 (policy normal forms) and
+S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
+are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
 
 ## Commands that work now
 

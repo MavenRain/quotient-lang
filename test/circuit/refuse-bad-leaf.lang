@@ -1,0 +1,26 @@
+-- A circuit refuse row (S17 u2, Q-S17-4 (a)), refusal 4: storeLeaf eliminates the key.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Bump := mk (acct : Size) footprint b reads [Bal(b.acct)] writes [Bal(b.acct)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest :=
+  fun (k : Key) (v : Val) => elim (fun (t : Key) => Digest) (fun (s : Size) => v) k
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+step Bump b := [
+  get cur := Bal(b.acct),
+  set Bal(b.acct) := digestAdd cur 1
+]

@@ -345,16 +345,16 @@ build/langc report examples/ind-spaces.lang extra >"$tmp/rep.one" 2>"$tmp/err" |
 [ "$status" -eq 2 ] && [ ! -s "$tmp/rep.one" ] || { echo "FAIL report usage extra-arg: want exit 2 and empty stdout, got exit $status"; fail=$((fail + 1)); }
 reprows=$((reprows + 3))
 # The law and assumption rows (S11 u3, Q-S11-17 (a) to Q-S11-19 (a)). For each
-# of the 81 examples and the 5 valid demos, `langc report` must exit 0 and
+# of the 82 examples and the 5 valid demos, `langc report` must exit 0 and
 # print 1 line. `reporttool --axioms-render` must accept that line: the kernel
 # discharges the 9 laws L1 to L9, and O2 is open or not-used with no symbols.
 # With the progress counts of the `langc check --json PROG` line (S13 u3,
 # Q-S13-4 (a): a pass has typed = parsed and laws_discharged = laws_total),
 # its output must be the bytes of that line: version 1, ok true, no
 # diagnostics, the axioms and the assumptions of the report.
-# `langc check PROG --json` must print the same bytes. The 9 law files
-# bag, pfin, authtx, step-ok, eval-append, nerode, valid, value and chain must
-# pass.
+# `langc check PROG --json` must print the same bytes. The 10 law files
+# bag, pfin, authtx, step-ok, eval-append, nerode, valid, compose-steps, value
+# and chain must pass.
 axrows=0
 axlaws=0
 for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples/demo/e3.lang examples/demo/e4.lang examples/demo/e6.lang; do
@@ -399,11 +399,11 @@ for prog in examples/*.lang examples/demo/e1.lang examples/demo/e2.lang examples
     continue
   fi
   case "$name" in
-    bag.lang | pfin.lang | authtx.lang | step-ok.lang | eval-append.lang | nerode.lang | valid.lang | value.lang | chain.lang) axlaws=$((axlaws + 1)) ;;
+    bag.lang | pfin.lang | authtx.lang | step-ok.lang | eval-append.lang | nerode.lang | valid.lang | compose-steps.lang | value.lang | chain.lang) axlaws=$((axlaws + 1)) ;;
   esac
 done
-[ "$axlaws" -eq 9 ] || { echo "FAIL report axioms law files: want 9 law files to pass, got $axlaws"; fail=$((fail + 1)); }
-# The assumption rows of 7 programs (S11 u3, Q-S11-18 (a)). O2 is open when the
+[ "$axlaws" -eq 10 ] || { echo "FAIL report axioms law files: want 10 law files to pass, got $axlaws"; fail=$((fail + 1)); }
+# The assumption rows of 8 programs (S11 u3, Q-S11-18 (a)). O2 is open when the
 # program has the agg definition, and it is used only when a program
 # definition reaches agg. O1 and O3 are assumed only when a program definition
 # reaches their symbols.
@@ -426,12 +426,13 @@ examples/agg-bag.lang {"id":"O2","status":"open","used":true,"symbols":[]}
 examples/qc.lang {"id":"O2","status":"open","used":false,"symbols":[]}
 examples/step-qc.lang {"id":"O2","status":"open","used":false,"symbols":[]}
 examples/valid.lang {"id":"O1","status":"assumed","used":true,"symbols":["rootInj"]}
+examples/compose-steps.lang {"id":"O1","status":"assumed","used":true,"symbols":["rootInj"]}
 examples/demo/e4.lang {"id":"O1","status":"assumed","used":true,"symbols":["rootInj"]}
 examples/incl-sound.lang {"id":"O3","status":"assumed","used":true,
 AXROWS
 reprows=$((reprows + axrows + 1))
 # The shard decomposition, cross-shard letters and full ind cross-check
-# (S11 u4 to u5, Q-S11-20 (a) to Q-S11-25 (a)). For each of the 81 examples
+# (S11 u4 to u5, Q-S11-20 (a) to Q-S11-25 (a)). For each of the 82 examples
 # and the 5 valid demos, `reporttool --shards-check` must accept the report
 # line and `reporttool --ind-render` must equal live `langc ind`. Four
 # programs must also match their exact "shards" object.
@@ -1812,6 +1813,477 @@ else
   fail=$((fail + 1))
 fi
 # token rows: end
+# circuit rows: begin
+# The circuit rows (S17 u2, Q-S17-4 (a); C only). Each line of
+# test/circuit/rows.txt is a row: a kind, a stem and the options of
+# `langc --kit circuit`. Each test/circuit/STEM.lang is in 1 row and is
+# canonical under `langc --kit fmt --check`. A golden row exits 0 with empty
+# stderr and writes test/circuit/STEM.words on stdout, byte for byte. A refuse
+# row exits 1 with 0 stdout bytes and writes test/circuit/STEM.err on stderr,
+# byte for byte; that line has the code REFUSE_CIRCUIT. A usage row exits 2
+# with 0 stdout bytes and its first stderr line has the code USAGE or IO.
+cgold=0
+cref=0
+crows=0
+while read -r kind stem copts; do
+  crows=$((crows + 1))
+  status=0
+  build/langc --kit fmt "test/circuit/$stem.lang" --check >"$tmp/circuit.out" 2>"$tmp/circuit.err" || status=$?
+  if [ "$status" -ne 0 ] || [ -s "$tmp/circuit.out" ] || [ -s "$tmp/circuit.err" ]; then
+    echo "FAIL circuit fmt $stem: want exit 0 and empty output, got exit $status"
+    fail=$((fail + 1))
+  fi
+  status=0
+  # shellcheck disable=SC2086
+  build/langc --kit circuit "test/circuit/$stem.lang" $copts >"$tmp/circuit.out" 2>"$tmp/circuit.err" || status=$?
+  case "$kind" in
+    golden)
+      if [ "$status" -eq 0 ] && [ ! -s "$tmp/circuit.err" ] && cmp -s "$tmp/circuit.out" "test/circuit/$stem.words"; then
+        cgold=$((cgold + 1))
+      else
+        echo "FAIL circuit golden $stem: want exit 0, empty stderr and test/circuit/$stem.words, got exit $status"
+        fail=$((fail + 1))
+      fi
+      ;;
+    refuse)
+      if [ "$status" -eq 1 ] && [ ! -s "$tmp/circuit.out" ] && cmp -s "$tmp/circuit.err" "test/circuit/$stem.err" && rg -q '^langc: REFUSE_CIRCUIT: ' "test/circuit/$stem.err"; then
+        cref=$((cref + 1))
+      else
+        echo "FAIL circuit refusal $stem: want exit 1, 0 stdout bytes and test/circuit/$stem.err, got exit $status"
+        fail=$((fail + 1))
+      fi
+      ;;
+    *)
+      echo "FAIL circuit rows: test/circuit/rows.txt has the unknown kind $kind"
+      fail=$((fail + 1))
+      ;;
+  esac
+done <test/circuit/rows.txt
+clang=$(find test/circuit -name '*.lang' | wc -l | tr -d ' ')
+[ "$clang" -eq "$crows" ] || { echo "FAIL circuit rows: $clang .lang files, $crows rows"; fail=$((fail + 1)); }
+echo "circuit goldens: $cgold checked"
+echo "circuit refusals: $cref checked"
+cuse=0
+circuit_usage() {
+  label=$1
+  wantcode=$2
+  shift 2
+  status=0
+  "$@" >"$tmp/circuit.out" 2>"$tmp/circuit.err" || status=$?
+  case "$(head -n 1 "$tmp/circuit.err")" in
+    "langc: $wantcode: "*) codeok=1 ;;
+    *) codeok=0 ;;
+  esac
+  if [ "$status" -eq 2 ] && [ ! -s "$tmp/circuit.out" ] && [ "$codeok" -eq 1 ]; then
+    cuse=$((cuse + 1))
+  else
+    echo "FAIL circuit usage $label: want exit 2, 0 stdout bytes and the code $wantcode, got exit $status"
+    fail=$((fail + 1))
+  fi
+}
+circuit_usage "bad-field" "USAGE" build/langc --kit circuit test/circuit/step-arith-e1.lang --field goldilocks
+circuit_usage "entries-0" "USAGE" build/langc --kit circuit test/circuit/step-arith-e1.lang --entries 0
+circuit_usage "entries-65" "USAGE" build/langc --kit circuit test/circuit/step-arith-e1.lang --entries 65
+circuit_usage "unknown-flag" "USAGE" build/langc --kit circuit test/circuit/step-arith-e1.lang --bogus
+circuit_usage "no-prog" "USAGE" build/langc --kit circuit
+circuit_usage "missing-file" "IO" build/langc --kit circuit "$tmp/missing-circuit.lang"
+circuit_usage "witness-no-arg" "USAGE" build/langc --kit circuit test/circuit/step-arith-e1.lang --witness
+circuit_usage "missing-witness" "IO" build/langc --kit circuit test/circuit/step-arith-e1.lang --entries 1 --witness "$tmp/missing-circuit.wit"
+# Compose usage rows (S17 u6c, Q-S17-36): --compose needs a def name and does
+# not join --step, --witness or --entries.
+circuit_usage "compose-no-arg" "USAGE" build/langc --kit circuit test/circuit/compose-valid.lang --compose
+circuit_usage "compose-empty" "USAGE" build/langc --kit circuit test/circuit/compose-valid.lang --compose ""
+circuit_usage "compose-step" "USAGE" build/langc --kit circuit test/circuit/compose-valid.lang --compose v12 --step Pay
+circuit_usage "compose-witness" "USAGE" build/langc --kit circuit test/circuit/compose-valid.lang --compose v12 --witness "$tmp/compose-circuit.wit"
+circuit_usage "compose-entries" "USAGE" build/langc --kit circuit test/circuit/compose-valid.lang --compose v12 --entries 4
+echo "circuit usage: $cuse checked"
+# circuit rows: end
+
+# witness rows
+# The witness rows (S17 u3c, Q-S17-12 (b); C only). Each line of
+# test/circuit/witness-rows.txt is a row: a kind, a stem, a witness stem and
+# the options of `langc --kit circuit`. Each test/circuit/WIT.wit is in 1 row.
+# A golden row exits 0 with empty stderr and writes test/circuit/WIT.wwords on
+# stdout, byte for byte. A prefix row exits 0 with empty stderr and its stdout
+# starts with test/circuit/STEM.words without its newline plus a space. A
+# refuse row exits 1 with 0 stdout bytes and writes test/circuit/WIT.werr on
+# stderr, byte for byte; that line has the code REFUSE_WITNESS.
+wgold=0
+wpre=0
+wref=0
+wrows=0
+while read -r kind stem wstem wopts; do
+  wrows=$((wrows + 1))
+  status=0
+  # shellcheck disable=SC2086
+  build/langc --kit circuit "test/circuit/$stem.lang" $wopts --witness "test/circuit/$wstem.wit" >"$tmp/wit.out" 2>"$tmp/wit.err" || status=$?
+  case "$kind" in
+    golden)
+      if [ "$status" -eq 0 ] && [ ! -s "$tmp/wit.err" ] && cmp -s "$tmp/wit.out" "test/circuit/$wstem.wwords"; then
+        wgold=$((wgold + 1))
+      else
+        echo "FAIL circuit witness golden $wstem: want exit 0, empty stderr and test/circuit/$wstem.wwords, got exit $status"
+        fail=$((fail + 1))
+      fi
+      ;;
+    prefix)
+      tr '\n' ' ' <"test/circuit/$stem.words" >"$tmp/wit.pre"
+      plen=$(wc -c <"$tmp/wit.pre" | tr -d ' ')
+      head -c "$plen" "$tmp/wit.out" >"$tmp/wit.head"
+      olen=$(wc -c <"$tmp/wit.out" | tr -d ' ')
+      if [ "$status" -eq 0 ] && [ ! -s "$tmp/wit.err" ] && [ "$olen" -gt "$plen" ] && cmp -s "$tmp/wit.head" "$tmp/wit.pre"; then
+        wpre=$((wpre + 1))
+      else
+        echo "FAIL circuit witness prefix $wstem: want exit 0, empty stderr and prefix test/circuit/$stem.words, got exit $status"
+        fail=$((fail + 1))
+      fi
+      ;;
+    refuse)
+      if [ "$status" -eq 1 ] && [ ! -s "$tmp/wit.out" ] && cmp -s "$tmp/wit.err" "test/circuit/$wstem.werr" && rg -q '^langc: REFUSE_WITNESS: ' "test/circuit/$wstem.werr"; then
+        wref=$((wref + 1))
+      else
+        echo "FAIL circuit witness refusal $wstem: want exit 1, 0 stdout bytes and test/circuit/$wstem.werr, got exit $status"
+        fail=$((fail + 1))
+      fi
+      ;;
+    *)
+      echo "FAIL circuit witness rows: test/circuit/witness-rows.txt has the unknown kind $kind"
+      fail=$((fail + 1))
+      ;;
+  esac
+done <test/circuit/witness-rows.txt
+cwit=$(rg --files -g '*.wit' test/circuit | wc -l | tr -d ' ')
+[ "$cwit" -eq "$wrows" ] || { echo "FAIL circuit witness rows: $cwit .wit files, $wrows rows"; fail=$((fail + 1)); }
+echo "circuit witness goldens: $wgold checked"
+echo "circuit witness prefixes: $wpre checked"
+echo "circuit witness refusals: $wref checked"
+# witness rows: end
+
+# halo2 rows
+halo2_words() {
+  if [ -f "test/halo2/$1.words" ]; then
+    cp "test/halo2/$1.words" "$tmp/halo2.words"
+  else
+    # arith has no static stream: langc circuit writes its words; compose reads the compose-valid record.
+    case "$1" in
+      arith) build/langc --kit circuit test/circuit/step-arith-e1.lang --entries 1 --witness test/circuit/step-arith-e1.wit >"$tmp/halo2.words" 2>/dev/null || true ;;
+      compose) cp test/circuit/compose-valid.words "$tmp/halo2.words" ;;
+      *) : >"$tmp/halo2.words" ;;
+    esac
+  fi
+}
+halo2s=0
+halo2_golden() {
+  halo2_words "$1"
+  status=0
+  build/halo2print "$1" "$tmp/halo2/$1" <"$tmp/halo2.words" >"$tmp/halo2.out" 2>"$tmp/halo2.err" || status=$?
+  halo2s=$((halo2s + 1))
+  if [ "$status" -ne 0 ] || [ -s "$tmp/halo2.out" ] || [ -s "$tmp/halo2.err" ] ||
+    ! cmp -s "$tmp/halo2/$1/Cargo.toml" "test/halo2/$1/Cargo.toml" ||
+    ! cmp -s "$tmp/halo2/$1/src/lib.rs" "test/halo2/$1/src/lib.rs"; then
+    echo "FAIL halo2 $1: exit $status or a different crate"
+    fail=$((fail + 1))
+  fi
+}
+halo2_refusals=0
+halo2_refused() {
+  halo2_words "$1"
+  status=0
+  build/halo2print "$1" "$tmp/halo2/$1" <"$tmp/halo2.words" >"$tmp/halo2.out" 2>"$tmp/halo2.err" || status=$?
+  halo2_refusals=$((halo2_refusals + 1))
+  if [ -e "$tmp/halo2/$1" ]; then
+    written=written
+  else
+    written=
+  fi
+  case "$status|$(cat "$tmp/halo2.err")|$(wc -c <"$tmp/halo2.out" | tr -d ' ')|$written" in
+    "1|halo2print: $2|0|") ;;
+    *) echo "FAIL halo2 refusal $1: want exit 1 and $2, got exit $status"; fail=$((fail + 1)) ;;
+  esac
+}
+mkdir -p "$tmp/halo2"
+for name in tiny arith; do
+  halo2_golden "$name"
+done
+echo "halo2: $halo2s checked"
+halo2_refused field 'the field id is not 2'
+halo2_refused inputs 'the input count is not the circuit input count'
+halo2_refused weights 'the weight count is not the circuit weight count'
+halo2_refused outputs 'the output count is not the circuit output count'
+halo2_refused element 'an element is not below the field modulus'
+halo2_refused extra 'a word follows the witness block'
+halo2_refused short 'the block is short'
+halo2_refused Bad 'the name is empty or has a character that is not a to z or 0 to 9'
+halo2_refused compose 'the version is not 1'
+: >"$tmp/halo2/file"
+halo2_words tiny
+status=0
+build/halo2print file "$tmp/halo2/file" <"$tmp/halo2.words" >"$tmp/halo2.out" 2>"$tmp/halo2.err" || status=$?
+halo2_refusals=$((halo2_refusals + 1))
+case "$status|$(cat "$tmp/halo2.err")|$(wc -c <"$tmp/halo2.out" | tr -d ' ')" in
+  "1|halo2print: the write to $tmp/halo2/file failed|0") ;;
+  *) echo "FAIL halo2 refusal file: want exit 1 and the write failure, got exit $status"; fail=$((fail + 1)) ;;
+esac
+echo "halo2 refusals: $halo2_refusals checked"
+# halo2 rows: end
+
+# plonky3 rows
+plonky3_words() {
+  if [ -f "test/plonky3/$1.words" ]; then
+    cp "test/plonky3/$1.words" "$tmp/plonky3.words"
+  else
+    # babybear has no static stream: langc circuit writes its words; compose reads the compose-valid record.
+    case "$1" in
+      babybear) build/langc --kit circuit test/circuit/step-babybear-e2.lang --field babybear --entries 2 --witness test/circuit/step-babybear-e2.wit >"$tmp/plonky3.words" 2>/dev/null || true ;;
+      compose) cp test/circuit/compose-valid.words "$tmp/plonky3.words" ;;
+      *) : >"$tmp/plonky3.words" ;;
+    esac
+  fi
+}
+plonky3s=0
+plonky3_golden() {
+  plonky3_words "$1"
+  status=0
+  build/plonky3print "$1" "$tmp/plonky3/$1" <"$tmp/plonky3.words" >"$tmp/plonky3.out" 2>"$tmp/plonky3.err" || status=$?
+  plonky3s=$((plonky3s + 1))
+  if [ "$status" -ne 0 ] || [ -s "$tmp/plonky3.out" ] || [ -s "$tmp/plonky3.err" ] ||
+    ! cmp -s "$tmp/plonky3/$1/Cargo.toml" "test/plonky3/$1/Cargo.toml" ||
+    ! cmp -s "$tmp/plonky3/$1/src/lib.rs" "test/plonky3/$1/src/lib.rs"; then
+    echo "FAIL plonky3 $1: exit $status or a different crate"
+    fail=$((fail + 1))
+  fi
+}
+plonky3_refusals=0
+plonky3_refused() {
+  plonky3_words "$1"
+  status=0
+  build/plonky3print "$1" "$tmp/plonky3/$1" <"$tmp/plonky3.words" >"$tmp/plonky3.out" 2>"$tmp/plonky3.err" || status=$?
+  plonky3_refusals=$((plonky3_refusals + 1))
+  if [ -e "$tmp/plonky3/$1" ]; then
+    written=written
+  else
+    written=
+  fi
+  case "$status|$(cat "$tmp/plonky3.err")|$(wc -c <"$tmp/plonky3.out" | tr -d ' ')|$written" in
+    "1|plonky3print: $2|0|") ;;
+    *) echo "FAIL plonky3 refusal $1: want exit 1 and $2, got exit $status"; fail=$((fail + 1)) ;;
+  esac
+}
+mkdir -p "$tmp/plonky3"
+for name in tiny babybear; do
+  plonky3_golden "$name"
+done
+echo "plonky3: $plonky3s checked"
+plonky3_refused field 'the field id is not 1'
+plonky3_refused inputs 'the input count is not the circuit input count'
+plonky3_refused weights 'the weight count is not the circuit weight count'
+plonky3_refused outputs 'the output count is not the circuit output count'
+plonky3_refused element 'an element is not below the field modulus'
+plonky3_refused extra 'a word follows the witness block'
+plonky3_refused short 'the block is short'
+plonky3_refused Bad 'the name is empty or has a character that is not a to z or 0 to 9'
+plonky3_refused compose 'the version is not 1'
+: >"$tmp/plonky3/file"
+plonky3_words tiny
+status=0
+build/plonky3print file "$tmp/plonky3/file" <"$tmp/plonky3.words" >"$tmp/plonky3.out" 2>"$tmp/plonky3.err" || status=$?
+plonky3_refusals=$((plonky3_refusals + 1))
+case "$status|$(cat "$tmp/plonky3.err")|$(wc -c <"$tmp/plonky3.out" | tr -d ' ')" in
+  "1|plonky3print: the write to $tmp/plonky3/file failed|0") ;;
+  *) echo "FAIL plonky3 refusal file: want exit 1 and the write failure, got exit $status"; fail=$((fail + 1)) ;;
+esac
+echo "plonky3 refusals: $plonky3_refusals checked"
+# plonky3 rows: end
+
+# llzk rows
+llzk_words() {
+  case "$1" in
+    babybear) cp test/circuit/step-babybear-e2.words "$tmp/llzk.words" ;;
+    arith) cp test/circuit/step-arith-e1.words "$tmp/llzk.words" ;;
+    if) cp test/circuit/step-if-e2.words "$tmp/llzk.words" ;;
+    default) cp test/circuit/step-default.words "$tmp/llzk.words" ;;
+    compose) cp test/circuit/compose-valid.words "$tmp/llzk.words" ;;
+    *) cp "test/llzk/$1.words" "$tmp/llzk.words" ;;
+  esac
+}
+llzks=0
+llzk_golden() {
+  llzk_words "$1"
+  status=0
+  build/llzkprint <"$tmp/llzk.words" >"$tmp/llzk.mlir" 2>"$tmp/llzk.err" || status=$?
+  llzks=$((llzks + 1))
+  if [ "$status" -ne 0 ] || [ -s "$tmp/llzk.err" ] || ! cmp -s "$tmp/llzk.mlir" "test/llzk/$1.mlir"; then
+    echo "FAIL llzk $1: exit $status or a different module"
+    fail=$((fail + 1))
+  fi
+}
+llzk_steps=0
+llzk_step() {
+  llzk_words "$1"
+  status=0
+  build/llzkprint <"$tmp/llzk.words" >"$tmp/llzk.mlir" 2>"$tmp/llzk.err" || status=$?
+  llzk_steps=$((llzk_steps + 1))
+  lines=$(wc -l <"$tmp/llzk.mlir" | tr -d ' ')
+  if [ "$status" -ne 0 ] || [ -s "$tmp/llzk.err" ] || [ "$lines" -ne "$2" ]; then
+    echo "FAIL llzk step $1: want exit 0 and $2 lines, got exit $status and $lines lines"
+    fail=$((fail + 1))
+  fi
+}
+llzk_refusals=0
+llzk_refused() {
+  llzk_words "$1"
+  status=0
+  build/llzkprint <"$tmp/llzk.words" >"$tmp/llzk.mlir" 2>"$tmp/llzk.err" || status=$?
+  llzk_refusals=$((llzk_refusals + 1))
+  case "$status|$(cat "$tmp/llzk.err")|$(wc -c <"$tmp/llzk.mlir" | tr -d ' ')" in
+    "1|llzkprint: $2|0") ;;
+    *) echo "FAIL llzk refusal $1: want exit 1 and $2, got exit $status"; fail=$((fail + 1)) ;;
+  esac
+}
+for name in empty tiny tinybb decimal babybear; do
+  llzk_golden "$name"
+done
+echo "llzk: $llzks checked"
+llzk_step arith 6107
+llzk_step if 13684
+llzk_step default 24951
+echo "llzk steps: $llzk_steps checked"
+llzk_refused word 'a word is not a decimal number below 2^32'
+llzk_refused short 'the block is short'
+llzk_refused version 'the version is not 1'
+llzk_refused field 'the field id is not 1 or 2'
+llzk_refused size 'the element size does not agree with the field id'
+llzk_refused tag 'the tag is not known'
+llzk_refused r 'a const is not below the field modulus'
+llzk_refused rbb 'a const is not below the field modulus'
+llzk_refused forward 'a value number is not defined yet'
+llzk_refused outadd 'an out value is an operand of an op that is not eq'
+llzk_refused outnum 'an output number is not below the output count'
+llzk_refused twice 'an output is written twice'
+llzk_refused refuse 'the refuse code is not known'
+llzk_refused count 'the block has extra words'
+llzk_refused unwritten 'an output is not written'
+llzk_refused compose 'the version is not 1'
+llzk_words empty
+status=0
+build/llzkprint <"$tmp/llzk.words" 2>"$tmp/llzk.err" >&- || status=$?
+llzk_refusals=$((llzk_refusals + 1))
+case "$status|$(cat "$tmp/llzk.err")" in
+  "1|llzkprint: the write to stdout failed") ;;
+  *) echo "FAIL llzk refusal stdout: want exit 1 and the write failure, got exit $status"; fail=$((fail + 1)) ;;
+esac
+echo "llzk refusals: $llzk_refusals checked"
+# llzk rows: end
+
+# halo2-check recipe rows
+# The halo2-check recipe of the Makefile runs here with stubs for langc,
+# halo2print and cargo test. A Rust toolchain is not necessary. The cargo
+# stub refuses a lock that is not test/halo2/Cargo.lock and a command that
+# has no --offline --locked.
+h2r="$tmp/h2r"
+h2r_root=$PWD
+mkdir -p "$h2r/build" "$h2r/bin" "$h2r/test/halo2"
+cp test/halo2/tiny.words test/halo2/Cargo.lock "$h2r/test/halo2/"
+cat >"$h2r/build/langc" <<'EOF'
+#!/bin/sh
+echo '1 1 1 0 0 0 0'
+exit "${H2R_LANGC_STATUS:-0}"
+EOF
+cat >"$h2r/build/halo2print" <<'EOF'
+#!/bin/sh
+[ "$1" != "${H2R_PRINT_FAIL:-}" ] || exit 1
+mkdir -p "$2/src"
+: >"$2/Cargo.toml"
+printf 'fn rejects_mutated_output\nfn rejects_mutated_weight\n' >"$2/src/lib.rs"
+EOF
+cat >"$h2r/bin/cargo-test" <<'EOF'
+#!/bin/sh
+cmp -s build/halo2/Cargo.lock test/halo2/Cargo.lock || exit 2
+case " $* " in
+  *" --offline --locked "*) ;;
+  *) exit 2 ;;
+esac
+case " $* " in
+  *" -p quotient-halo2-${H2R_TEST_FAIL:-} "*) exit 1 ;;
+  *" -p quotient-halo2-"*) ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$h2r/build/langc" "$h2r/build/halo2print" "$h2r/bin/cargo-test"
+h2rec=0
+# h2r_case WANT LINES SETTING: WANT is pass or fail, LINES starts the output.
+h2r_case() {
+  status=0
+  (cd "$h2r" && rm -rf build/halo2 && env MAKEFLAGS= "$3" make -s -f "$h2r_root/Makefile" -o build/langc -o build/halo2print CARGO_TEST="$h2r/bin/cargo-test" halo2-check) >"$tmp/h2r.out" 2>&1 || status=$?
+  h2rec=$((h2rec + 1))
+  if [ "$status" -eq 0 ]; then h2r_got=pass; else h2r_got=fail; fi
+  case "$h2r_got|$(cat "$tmp/h2r.out")" in
+    "$1|$2"*) ;;
+    *) echo "FAIL halo2-check recipe $3: want $1 and $2, got exit $status"; fail=$((fail + 1)) ;;
+  esac
+}
+h2r_case pass 'halo2-check: 4 accepted, 8 rejected' H2R_LANGC_STATUS=0
+h2r_case fail 'FAIL halo2-check arith: langc circuit fails' H2R_LANGC_STATUS=1
+h2r_case fail 'FAIL halo2-check if: halo2print refuses the words' H2R_PRINT_FAIL=if
+h2r_case fail 'FAIL halo2-check if: cargo test fails
+halo2-check: 3 accepted, 6 rejected' H2R_TEST_FAIL=if
+echo "halo2-check recipe: $h2rec checked"
+# halo2-check recipe rows: end
+
+# plonky3-check recipe rows
+# The plonky3-check recipe of the Makefile runs here with stubs for langc,
+# plonky3print and cargo test. A Rust toolchain is not necessary. The cargo
+# stub refuses a lock that is not test/plonky3/Cargo.lock and a command that
+# has no --offline --locked.
+p3r="$tmp/p3r"
+p3r_root=$PWD
+mkdir -p "$p3r/build" "$p3r/bin" "$p3r/test/plonky3"
+cp test/plonky3/tiny.words test/plonky3/Cargo.lock "$p3r/test/plonky3/"
+cat >"$p3r/build/langc" <<'EOF'
+#!/bin/sh
+echo '1 1 1 0 0 0 0'
+exit "${P3R_LANGC_STATUS:-0}"
+EOF
+cat >"$p3r/build/plonky3print" <<'EOF'
+#!/bin/sh
+[ "$1" != "${P3R_PRINT_FAIL:-}" ] || exit 1
+mkdir -p "$2/src"
+: >"$2/Cargo.toml"
+printf 'fn rejects_mutated_output\nfn rejects_mutated_weight\n' >"$2/src/lib.rs"
+EOF
+cat >"$p3r/bin/cargo-test" <<'EOF'
+#!/bin/sh
+cmp -s build/plonky3/Cargo.lock test/plonky3/Cargo.lock || exit 2
+case " $* " in
+  *" --offline --locked "*) ;;
+  *) exit 2 ;;
+esac
+case " $* " in
+  *" -p quotient-plonky3-${P3R_TEST_FAIL:-} "*) exit 1 ;;
+  *" -p quotient-plonky3-"*) ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$p3r/build/langc" "$p3r/build/plonky3print" "$p3r/bin/cargo-test"
+p3rec=0
+# p3r_case WANT LINES SETTING: WANT is pass or fail, LINES starts the output.
+p3r_case() {
+  status=0
+  (cd "$p3r" && rm -rf build/plonky3 && env MAKEFLAGS= "$3" make -s -f "$p3r_root/Makefile" -o build/langc -o build/plonky3print CARGO_TEST="$p3r/bin/cargo-test" plonky3-check) >"$tmp/p3r.out" 2>&1 || status=$?
+  p3rec=$((p3rec + 1))
+  if [ "$status" -eq 0 ]; then p3r_got=pass; else p3r_got=fail; fi
+  case "$p3r_got|$(cat "$tmp/p3r.out")" in
+    "$1|$2"*) ;;
+    *) echo "FAIL plonky3-check recipe $3: want $1 and $2, got exit $status"; fail=$((fail + 1)) ;;
+  esac
+}
+p3r_case pass 'plonky3-check: 2 accepted, 4 rejected' P3R_LANGC_STATUS=0
+p3r_case fail 'FAIL plonky3-check babybear: langc circuit fails' P3R_LANGC_STATUS=1
+p3r_case fail 'FAIL plonky3-check babybear: plonky3print refuses the words' P3R_PRINT_FAIL=babybear
+p3r_case fail 'FAIL plonky3-check babybear: cargo test fails
+plonky3-check: 1 accepted, 2 rejected' P3R_TEST_FAIL=babybear
+echo "plonky3-check recipe: $p3rec checked"
+# plonky3-check recipe rows: end
 
 status=0
 build/langc 2>/dev/null || status=$?

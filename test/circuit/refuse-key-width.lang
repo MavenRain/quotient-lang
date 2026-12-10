@@ -1,0 +1,27 @@
+-- A circuit refuse row (S17 u2, Q-S17-4 (a)), refusal 4: the key of Wide has 256 bits. The BN254
+-- limit is 252 bits.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Wide : Size -> Size -> Size -> Size -> Key
+
+family Bump := mk (a : Size) (b : Size) (c : Size) (d : Size)
+  footprint x reads [Wide(x.a, x.b, x.c, x.d)] writes [Wide(x.a, x.b, x.c, x.d)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+step Bump s := [
+  get cur := Wide(s.a, s.b, s.c, s.d),
+  set Wide(s.a, s.b, s.c, s.d) := digestAdd cur 1
+]

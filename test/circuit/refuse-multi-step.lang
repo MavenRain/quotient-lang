@@ -1,0 +1,39 @@
+-- A circuit refuse row (S17 u2, Q-S17-4 (a)), refusal 2: the program has 2 steps and the row gives
+-- no --step option.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+keyspace Global : Size -> Key
+
+def g0 : Size := sz0
+
+family Pay := mk (from : Size) (to : Size)
+  footprint b reads [Bal(b.from), Global(g0)] writes [Bal(b.to), Global(g0)]
+
+family Cast := mkcast (voter : Size)
+  footprint b reads [Bal(b.voter), Global(g0)] writes [Bal(b.voter), Global(g0)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+step Pay p := [
+  get x := Bal(p.from),
+  set Bal(p.to) := x, set Global(g0) := x
+]
+
+step Cast c := [
+  get x := Bal(c.voter),
+  set Bal(c.voter) := x, set Global(g0) := x
+]

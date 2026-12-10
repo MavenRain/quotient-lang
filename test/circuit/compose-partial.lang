@@ -1,0 +1,46 @@
+-- A compose circuit refuse row (S17 u6b, Q-S17-32 (a)): --compose v12 names a
+-- 4-argument partial application of compose.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+keyspace Vote : Size -> Key
+
+family Pay := mk (from : Size) (to : Size) footprint b reads [Bal(b.from)] writes [Bal(b.to)]
+
+family Cast := mkcast (voter : Size) footprint b reads [Vote(b.voter)] writes [Vote(b.voter)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+def tEff : isSet Eff := effIsSet
+
+def pay0 : Body := bodyPay (mk sz0 (szS sz0))
+
+def s0 : Store := fmPut (Bal sz0) 5 (fmPut (Bal sz0) 3 (fmPut (Bal (szS sz0)) 7 fmEmpty))
+
+def s1 : Store := fmPut (Bal sz0) 5 (fmPut (Bal (szS sz0)) 7 fmEmpty)
+
+def s2 : Store := fmPut (Bal (szS sz0)) 7 (fmPut (Bal sz0) 5 fmEmpty)
+
+def t1 : Trace := [pay0]
+
+def q1 : Path (Maybe State) ([[t1]] (storeState s0)) (some (storeState s1)) :=
+  fun (i : I) => some (storeState (fmOver (Bal sz0) 5 3 (fmPut (Bal (szS sz0)) 7 fmEmpty) i))
+
+def v1 : Valid (storeRoot s0) (storeRoot s1) :=
+  trunc1 (Sigma (x : Store) (Sigma (y : Store) (Sigma (u : Trace) (Prod (Path Digest (storeRoot x) (storeRoot s0)) (Prod (Path Digest (storeRoot y) (storeRoot s1)) (Path (Maybe State) ([[u]] (storeState x)) (some (storeState y)))))))) (pack s0 (pack s1 (pack t1 (pair refl (pair refl q1)))))
+
+def v12 : Valid (storeRoot s1) (storeRoot s2) -> Valid (storeRoot s0) (storeRoot s2) :=
+  compose (storeRoot s0) (storeRoot s1) (storeRoot s2) v1

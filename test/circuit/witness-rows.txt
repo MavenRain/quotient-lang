@@ -1,0 +1,10 @@
+golden step-arith-e1 step-arith-e1 --entries 1
+golden step-babybear-e2 step-babybear-e2 --field babybear --entries 2
+prefix step-if-e2 step-if-e2 --entries 2
+prefix step-default step-default
+refuse step-arith-e1 refuse-wit-syntax --entries 1
+refuse step-arith-e1 refuse-wit-entries --entries 1
+refuse step-if-e2 refuse-wit-order --entries 2
+refuse step-if-e2 refuse-wit-abort --entries 2
+refuse step-babybear-e2 refuse-wit-range --field babybear --entries 2
+refuse step-arith-e1 refuse-wit-absent --entries 1

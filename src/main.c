@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "circuit.h"
 #include "front/check.h"
 #include "front/fmt.h"
 #include "front/front.h"
@@ -22,6 +23,7 @@ typedef enum {
   CMD_IR,
   CMD_ABI,
   CMD_BUILD,
+  CMD_CIRCUIT,
   CMD_IND,
   CMD_FOOTPRINT,
   CMD_REPORT,
@@ -40,6 +42,7 @@ typedef struct {
   int json;
   CheckMode mode; /* orbit-lang S3: --kit selects the kit mode */
   int fmt_check; /* S12 u2c: fmt --check */
+  CircuitOpts circuit; /* S17 u2: circuit --field/--entries/--step */
   FILE *out; /* stdout, or the output of an MCP tool (S14 u2); NULL is stdout */
   FILE *err; /* stderr, or the error output of an MCP tool; NULL is stderr */
 } Options;
@@ -53,6 +56,7 @@ static const struct {
   {"ir", CMD_IR},
   {"abi", CMD_ABI},
   {"build", CMD_BUILD},
+  {"circuit", CMD_CIRCUIT},
   {"ind", CMD_IND},
   {"footprint", CMD_FOOTPRINT},
   {"report", CMD_REPORT},
@@ -66,6 +70,7 @@ static int usage(FILE *err) {
         "       langc [--kit] ir PROG\n"
         "       langc [--kit] abi PROG [--text]\n"
         "       langc [--kit] build PROG -o OUT [--runtime]\n"
+        "       langc [--kit] circuit PROG [--field bn254|babybear] [--entries N] [--step FAMILY] [--witness FILE] [--compose DEF]\n"
         "       langc [--kit] ind PROG\n"
         "       langc [--kit] report PROG\n"
         "       langc [--kit] fmt PROG [--check]\n"
@@ -106,6 +111,74 @@ static int parse_build_options(int argc, char **argv, Options *opt, Diag *diag) 
     i += is_out;
   }
   return opt->out_path != NULL ? 1 : diag_fail(diag, "USAGE", NULL, "build needs -o OUT");
+}
+
+static int parse_circuit_entries(const char *s, uint32_t *out) {
+  uint32_t n = 0;
+  if (s[0] == '\0') return 0;
+  for (size_t i = 0; s[i] != '\0'; i++) {
+    unsigned d = (unsigned)(unsigned char)s[i] - (unsigned)'0';
+    if (d > 9u || n > CIRCUIT_ENTRY_BOUND_MAX) return 0;
+    n = n * 10u + d;
+  }
+  if (n < 1u || n > CIRCUIT_ENTRY_BOUND_MAX) return 0;
+  *out = n;
+  return 1;
+}
+
+static int parse_circuit_options(int argc, char **argv, Options *opt, Diag *diag) {
+  int entries_set = 0;
+  opt->prog_path = NULL;
+  opt->circuit.field = CIRCUIT_FIELD_BN254;
+  opt->circuit.entries = CIRCUIT_ENTRY_BOUND_DEFAULT;
+  opt->circuit.step_family = NULL;
+  opt->circuit.witness_path = NULL;
+  opt->circuit.compose_def = NULL;
+  for (int i = 2; i < argc; i++) {
+    if (strcmp(argv[i], "--field") == 0) {
+      if (i + 1 >= argc) return diag_fail(diag, "USAGE", NULL, "--field needs bn254 or babybear");
+      i++;
+      if (strcmp(argv[i], "bn254") == 0) opt->circuit.field = CIRCUIT_FIELD_BN254;
+      else if (strcmp(argv[i], "babybear") == 0) opt->circuit.field = CIRCUIT_FIELD_BABYBEAR;
+      else return diag_fail(diag, "USAGE", NULL, "unknown circuit field '%s'", argv[i]);
+    } else if (strcmp(argv[i], "--entries") == 0) {
+      if (i + 1 >= argc) return diag_fail(diag, "USAGE", NULL, "--entries needs a number in 1..64");
+      i++;
+      if (!parse_circuit_entries(argv[i], &opt->circuit.entries))
+        return diag_fail(diag, "USAGE", NULL, "--entries must be in 1..64");
+      entries_set = 1;
+    } else if (strcmp(argv[i], "--step") == 0) {
+      if (i + 1 >= argc || argv[i + 1][0] == '\0')
+        return diag_fail(diag, "USAGE", NULL, "--step needs a family name");
+      i++;
+      opt->circuit.step_family = argv[i];
+    } else if (strcmp(argv[i], "--witness") == 0) {
+      if (i + 1 >= argc || argv[i + 1][0] == '\0')
+        return diag_fail(diag, "USAGE", NULL, "--witness needs a file");
+      i++;
+      opt->circuit.witness_path = argv[i];
+    } else if (strcmp(argv[i], "--compose") == 0) {
+      if (i + 1 >= argc || argv[i + 1][0] == '\0')
+        return diag_fail(diag, "USAGE", NULL, "--compose needs a definition name");
+      i++;
+      opt->circuit.compose_def = argv[i];
+    } else if (argv[i][0] == '-') {
+      return diag_fail(diag, "USAGE", NULL, "unknown circuit argument '%s'", argv[i]);
+    } else if (opt->prog_path == NULL) {
+      opt->prog_path = argv[i];
+    } else {
+      return diag_fail(diag, "USAGE", NULL, "unknown circuit argument '%s'", argv[i]);
+    }
+  }
+  if (opt->circuit.compose_def != NULL) {
+    if (opt->circuit.step_family != NULL)
+      return diag_fail(diag, "USAGE", NULL, "--compose cannot combine with --step");
+    if (opt->circuit.witness_path != NULL)
+      return diag_fail(diag, "USAGE", NULL, "--compose cannot combine with --witness");
+    if (entries_set)
+      return diag_fail(diag, "USAGE", NULL, "--compose cannot combine with --entries");
+  }
+  return opt->prog_path != NULL ? 1 : diag_fail(diag, "USAGE", NULL, "circuit needs a program path");
 }
 
 static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
@@ -152,6 +225,8 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
       return 1;
     case CMD_BUILD:
       return parse_build_options(argc, argv, opt, diag);
+    case CMD_CIRCUIT:
+      return parse_circuit_options(argc, argv, opt, diag);
     case CMD_MCP: /* returned before the switch */
       break;
   }
@@ -180,7 +255,13 @@ static int run_target(const Options *opt, const DeclList *decls, Machine *machin
   FILE *out;
   size_t i;
   int ok = 1;
-  if (!lower_program(machine, &prog) || !lower_footprint(machine, decls, &prog)) return 1;
+  if (!lower_program(machine, &prog) || !lower_footprint(machine, decls, &prog)) {
+    if (opt->command == CMD_CIRCUIT && diag->set && diag->code != NULL &&
+        (strcmp(diag->code, "REFUSE_LOWER") == 0 || strcmp(diag->code, "REFUSE_RUNTIME_TREE") == 0) &&
+        (strcmp(diag->def, "nodeDigest") == 0 || strcmp(diag->def, "emptyDigest") == 0))
+      diag->code = "REFUSE_CIRCUIT";
+    return 1;
+  }
   switch (opt->command) {
     case CMD_IR:
       ir_print(&prog, stdout);
@@ -188,6 +269,12 @@ static int run_target(const Options *opt, const DeclList *decls, Machine *machin
     case CMD_ABI:
       for (i = 0; i < prog.func_count && ok; i++) ok = target_abi_line(&prog.funcs[i], stdout, stderr);
       return ok ? 0 : 1;
+    case CMD_CIRCUIT:
+      if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
+        return diag_fail(diag, "IO", NULL, "cannot handle circuit write errors") + 2;
+      if (!circuit_emit_program(machine, decls, &prog, &opt->circuit, opt_out(opt)))
+        return diag->set && diag->code != NULL && strcmp(diag->code, "IO") == 0 ? 2 : 1;
+      return 0;
     case CMD_CHECK:
     case CMD_EVAL:
     case CMD_BUILD:
@@ -644,6 +731,15 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
       if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
         return diag_fail(diag, "IO", NULL, "cannot handle report write errors") + 2;
       return report_print(&machine, &decls, opt->prog_path, arena, diag, opt_out(opt));
+    case CMD_CIRCUIT:
+      if (opt->circuit.compose_def != NULL) {
+        if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
+          return diag_fail(diag, "IO", NULL, "cannot handle circuit write errors") + 2;
+        if (!circuit_emit_compose(&machine, &decls, &opt->circuit, opt_out(opt)))
+          return diag->set && diag->code != NULL && strcmp(diag->code, "IO") == 0 ? 2 : 1;
+        return 0;
+      }
+      break;
     case CMD_IR:
     case CMD_ABI:
     case CMD_BUILD:

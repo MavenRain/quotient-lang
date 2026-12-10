@@ -1,0 +1,1 @@
+langc: REFUSE_CIRCUIT: storeLeaf: the Wasm host does not lower an elim, KMap, Fin or Glue operation

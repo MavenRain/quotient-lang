@@ -53,6 +53,7 @@ typedef struct {
   uint32_t level_count;
   uint32_t level_cap;
   int size_word; /* 1 in a step entry: a Size value is one word that the code does not open (Q-S9-11 (a)) */
+  int key_word;  /* 1 in lower_store_leaf: a Key value is one word that the code does not open (Q-S17-10 (a)) */
 } Low;
 
 static int oom(Low *l) {
@@ -614,6 +615,8 @@ static int lower_ctor(Low *l, Buf *b, const Value *v, Operand *out) {
   const FamilyInfo *fam = &l->m->families[c->family];
   if (l->size_word && fam->name != NULL && strcmp(fam->name, "Size") == 0)
     return refuse(l, "a Size constructor in a step (a Size value of a step entry is one word of the host)");
+  if (l->key_word && fam->name != NULL && strcmp(fam->name, "Key") == 0)
+    return refuse(l, "a Key constructor in storeLeaf (a Key value is one word)");
   return ctor_full(l, b, v, fam->param_count, c->field_count, v->inst - fam->first_ctor, out);
 }
 
@@ -1095,13 +1098,17 @@ static int family_spine(Low *l, Buf *b, const Value *v, const uint32_t *rec, Ope
 static int family_fold(Low *l, Buf *b, const Value *v, Operand *out) {
   const FamilyInfo *fam = &l->m->families[v->inst];
   uint32_t off = fam->first_ctor - l->m->families[fam->block_first].first_ctor;
-  uint32_t *fields = arena_alloc(l->m->arena, ((size_t)fam->ctor_count + 1u) * sizeof *fields);
-  uint32_t *recs = arena_alloc(l->m->arena, ((size_t)fam->ctor_count + 1u) * sizeof *recs);
+  uint32_t *fields;
+  uint32_t *recs;
   const CtorInfo *c;
   uint32_t rec = 0;
   uint32_t here;
   uint32_t i;
   uint32_t k;
+  if (l->key_word && fam->name != NULL && strcmp(fam->name, "Key") == 0)
+    return refuse(l, "a Key fold in storeLeaf (a Key value is one word)");
+  fields = arena_alloc(l->m->arena, ((size_t)fam->ctor_count + 1u) * sizeof *fields);
+  recs = arena_alloc(l->m->arena, ((size_t)fam->ctor_count + 1u) * sizeof *recs);
   if (fields == NULL || recs == NULL)
     return oom(l);
   for (i = 0; i < fam->ctor_count; i++) {
@@ -1744,6 +1751,83 @@ int lower_program(Machine *m, IrProgram *prog) {
     n++;
   }
   prog->func_count = n;
+  return 1;
+}
+
+/* 1 if T is the synthesized family Key. In storeLeaf a Key value is one
+   word of the circuit (Q-S17-10 (a)). */
+static int key_type(Machine *m, const Value *t) {
+  return val_is(t, OP_FAMILY) && t->argc == 0u && t->inst < m->family_count && m->families[t->inst].name != NULL && strcmp(m->families[t->inst].name, "Key") == 0;
+}
+
+int lower_store_leaf(Machine *m, IrFunc *out, int *found) {
+  Low l;
+  Buf body = buf_under(NULL);
+  IrScalar *params;
+  const Value *t;
+  const Value *v;
+  const Value *x;
+  Operand r;
+  uint32_t i;
+  uint32_t idx = m->def_count;
+  int val_flag;
+  int res_flag;
+  *found = 0;
+  for (i = 0; i < m->def_count; i++) {
+    if (m->defs[i].origin == ORIGIN_PROGRAM && m->defs[i].name != NULL && strcmp(m->defs[i].name, "storeLeaf") == 0)
+      idx = i;
+  }
+  if (idx == m->def_count)
+    return 1;
+  *found = 1;
+  memset(&l, 0, sizeof l);
+  l.m = m;
+  l.local_count = 2u;
+  l.size_word = 1;
+  l.key_word = 1;
+  m->def = m->defs[idx].name;
+  m->fuel = EVAL_FUEL_STEPS;
+  t = m->defs[idx].type;
+  if (t == NULL || t->kind != VAL_PI || !key_type(m, t->dom))
+    return refuse(&l, "storeLeaf without a Key first parameter");
+  x = val_var(m, 0u);
+  t = x == NULL ? NULL : closure_apply(m, t, x);
+  if (!got(&l, t))
+    return 0;
+  if (t->kind != VAL_PI || (!scalar_type(t->dom) && !size_type(m, t->dom)))
+    return refuse(&l, "storeLeaf without a scalar or Size Val parameter");
+  val_flag = val_is(t->dom, OP_FLAG);
+  x = val_var(m, 1u);
+  t = x == NULL ? NULL : closure_apply(m, t, x);
+  if (!got(&l, t))
+    return 0;
+  if (!scalar_type(t))
+    return refuse(&l, "storeLeaf without a scalar Digest result");
+  res_flag = val_is(t, OP_FLAG);
+  params = arena_alloc(m->arena, 3u * sizeof *params);
+  if (params == NULL)
+    return oom(&l);
+  params[0] = IR_SCALAR_NAT;
+  params[1] = val_flag ? IR_SCALAR_FLAG : IR_SCALAR_NAT;
+  v = def_value(m, idx);
+  for (i = 0; i < 2u && v != NULL; i++) {
+    x = fresh(&l, operand(ex_local(&l, i)));
+    v = x == NULL ? NULL : apply_value(m, v, x);
+  }
+  if (!got(&l, v) || !lower(&l, &body, v, &r) || !emit(&l, &body, stmt_expr(&l, IR_STMT_RETURN, r.w)))
+    return 0;
+  out->name = m->defs[idx].name;
+  out->params = params;
+  out->param_count = 2u;
+  out->result = res_flag ? IR_SCALAR_FLAG : IR_SCALAR_NAT;
+  out->local_count = l.local_count;
+  out->body = block_of(&body);
+  out->buffer_words = 0u;
+  out->read_words = 0u;
+  out->step_mark = 0;
+  out->heap_words = 0u;
+  if (!heap_block(&out->body, &out->heap_words) || out->heap_words > IR_HEAP_WORDS_MAX)
+    return diag_fail(m->diag, "REFUSE_LOWER", m->def, "heap use has no static bound");
   return 1;
 }
 

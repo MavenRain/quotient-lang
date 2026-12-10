@@ -1,0 +1,28 @@
+-- A circuit golden row (S17 u2, Q-S17-4 (a)): a fold with the constant count 3. The row uses the
+-- default options: 4 store entries and the BN254 field.
+def Val : Type 0 := Nat
+
+def valZero : Val := 0
+
+keyspace Bal : Size -> Key
+
+family Rep := mk (acct : Size) footprint b reads [Bal(b.acct)] writes [Bal(b.acct)]
+
+def Digest : Type 0 := Nat
+
+def digestAdd : Nat -> Nat -> Nat :=
+  fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+
+def storeLeaf : Key -> Val -> Digest := fun (k : Key) (v : Val) => digestAdd v 1
+
+def nodeDigest : Digest -> Digest -> Digest :=
+  fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+
+def emptyDigest : Digest := 0
+
+def addThree : Nat -> Nat := fun (x : Nat) => fold (fun (acc : Nat) => digestAdd acc 2) x 3
+
+step Rep r := [
+  get cur := Bal(r.acct),
+  set Bal(r.acct) := addThree cur
+]

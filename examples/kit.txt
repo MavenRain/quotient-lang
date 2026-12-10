@@ -49,3 +49,4 @@ utxo.lang
 valid.lang
 demo/e5.lang
 demo/e4.lang
+compose-steps.lang

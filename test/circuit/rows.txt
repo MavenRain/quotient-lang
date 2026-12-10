@@ -1,0 +1,19 @@
+golden step-arith-e1 --entries 1
+golden step-if-e2 --entries 2
+golden step-default
+golden step-babybear-e2 --field babybear --entries 2
+refuse refuse-no-step
+refuse refuse-multi-step
+refuse refuse-loop
+refuse refuse-div
+refuse refuse-no-merkle
+refuse refuse-bad-leaf
+refuse refuse-key-width
+refuse refuse-modulus --field babybear
+golden compose-valid --compose v12
+golden compose-bb --compose v12 --field babybear
+golden compose-steps --compose v12
+refuse compose-not-compose --compose v1
+refuse compose-partial --compose v12
+refuse compose-inline --compose v12
+refuse compose-modulus --compose v12 --field babybear
