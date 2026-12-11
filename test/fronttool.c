@@ -680,24 +680,52 @@ static int test_progress(void) {
 
   /* The checker fits the arena, but evaluating every law type needs more space. */
   {
-    char src[2048];
+    char src[8192];
     size_t len = 0u;
+    size_t base_bytes = 0u;
+    size_t full_bytes = 0u;
+    int nlaws = 27;
+    int found = 0;
     Arena arena;
     Diag diag;
     DeclList decls = {0};
     Machine machine;
     CheckProgress prog = {0};
-    for (int i = 0; i < 27; i++)
-      len += (size_t)snprintf(src + len, sizeof src - len,
-        "def p%d : (a : Size) -> Path Size a a := fun a => refl\n", i);
-    arena_init(&arena, (size_t)102 << 16);
+    for (; nlaws <= 96; nlaws += 2) {
+      len = 0u;
+      for (int i = 0; i < nlaws; i++)
+        len += (size_t)snprintf(src + len, sizeof src - len,
+          "def p%d : (a : Size) -> Path Size a a := fun a => refl\n", i);
+      arena_init(&arena, (size_t)1 << 24);
+      diag_init(&diag);
+      memset(&decls, 0, sizeof decls);
+      base_bytes = front_load(&arena, "prog-oom", src, len, &decls, &diag)
+        && check_program(&arena, &decls, &machine, &diag, CHECK_GUEST) ? arena.used_bytes : 0u;
+      arena_release(&arena);
+      arena_init(&arena, (size_t)1 << 24);
+      diag_init(&diag);
+      memset(&decls, 0, sizeof decls);
+      memset(&prog, 0, sizeof prog);
+      full_bytes = front_load(&arena, "prog-oom", src, len, &decls, &diag)
+        && check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog) ? arena.used_bytes : 0u;
+      arena_release(&arena);
+      if (base_bytes > 0u && full_bytes > base_bytes) {
+        found = 1;
+        break;
+      }
+    }
+    arena_init(&arena, found ? base_bytes : (size_t)102 << 16);
     diag_init(&diag);
-    int ok = front_load(&arena, "prog-oom", src, len, &decls, &diag)
+    memset(&decls, 0, sizeof decls);
+    memset(&prog, 0, sizeof prog);
+    int ok = found
+      && front_load(&arena, "prog-oom", src, len, &decls, &diag)
       && !check_program_progress(&arena, &decls, &machine, &diag, CHECK_GUEST, &prog)
       && diag.code != NULL && strcmp(diag.code, "OOM") == 0
-      && prog.typed == 27;
-    if (!ok) fprintf(stderr, "FAIL test_progress: wanted OOM after all 27 checks, got %s (%d laws)\n",
-                     diag.code ? diag.code : "ok", prog.laws_discharged);
+      && prog.typed == nlaws;
+    if (!ok) fprintf(stderr, "FAIL test_progress: wanted OOM after all %d checks (found=%d base=%lu full=%lu), got %s (typed=%d laws=%d)\n",
+                     nlaws, found, (unsigned long)base_bytes, (unsigned long)full_bytes,
+                     diag.code ? diag.code : "ok", prog.typed, prog.laws_discharged);
     passed &= ok;
     arena_release(&arena);
   }
@@ -890,6 +918,34 @@ static int test_check_json_escaping(void) {
   return ok;
 }
 
+static int test_policy_helper_loading(void) {
+  /* No comment or type annotation supplies another prelude trigger. */
+  static const char source[] =
+    "keyspace Bal : Size -> Key\n"
+    "def Owner : Type 0 := Size\n"
+    "def ownerEq : Owner -> Owner -> Flag := sizeEq\n"
+    "def ownerLe : Owner -> Owner -> Flag := sizeLe\n"
+    "def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound\n"
+    "def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl\n"
+    "def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip\n"
+    "def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans\n"
+    "def atom : Policy Owner := peToPol (peAtom sz0)\n";
+  Arena arena;
+  Diag diag;
+  DeclList decls = {0};
+  Machine machine;
+  arena_init(&arena, (size_t)1 << 30);
+  diag_init(&diag);
+  int ok = front_load(&arena, "policy-helper", source, sizeof source - 1u, &decls, &diag)
+    && check_program(&arena, &decls, &machine, &diag, CHECK_KIT);
+  if (!ok) {
+    fputs("FAIL policy helper loading: ", stderr);
+    diag_print(&diag, stderr);
+  }
+  arena_release(&arena);
+  return ok;
+}
+
 int main(int argc, char **argv) {
   if (argc == 4 && strcmp(argv[1], "fix") == 0) return fix(argv[2], argv[3]);
   if (argc != 1) {
@@ -897,6 +953,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   int ok = 1;
+  ok &= test_policy_helper_loading();
   /* Diagnostics can print binders while constructor slots are still unnamed. */
   ok &= domain("state State := makeState (value : fun (x : Nat) => x)", "TYPE_MISMATCH");
   /* Time words are forbidden in local scopes as well as declarations. */

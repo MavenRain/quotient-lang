@@ -1,0 +1,57 @@
+-- The spending policy of domain/domain.lang (S18, USER rulings Q-S18-2 (a)
+-- and Q-S18-6 (a)): the free bounded distributive lattice on A. polFold is
+-- its universal property, polMap maps atoms, and polSat evaluates a policy
+-- at a closed assignment into the bit. A fold or elim out of Policy with
+-- the wrong case count gives REFUSE_BAG_NONCOMM.
+def polA : Policy Size := polAtom Size sz0
+def polB : Policy Size := polAtom Size (szS sz0)
+def polC : Policy Size := polAtom Size (szS (szS sz0))
+def polSample : Policy Size := polAnd Size polA (polOr Size polB polC)
+def polDistSample : Policy Size := polOr Size (polAnd Size polA polB) (polAnd Size polA polC)
+-- polMap is the fold into Policy B; it computes definitionally on points.
+def polMapSample : Policy Size := polMap Size Size (fun (s : Size) => szS s) polSample
+def polMapAt : Path (Policy Size) polMapSample (polAnd Size (polAtom Size (szS sz0)) (polOr Size (polAtom Size (szS (szS sz0))) (polAtom Size (szS (szS (szS sz0)))))) := refl
+-- Primitive 1-cell lattice paths at Size values.
+def polSampleDist : Path (Policy Size) polSample polDistSample := fun (i : I) => polDist Size polA polB polC i
+def polSampleAndComm : Path (Policy Size) (polAnd Size polA polB) (polAnd Size polB polA) := fun (i : I) => polAndComm Size polA polB i
+def polSampleOrComm : Path (Policy Size) (polOr Size polA polB) (polOr Size polB polA) := fun (i : I) => polOrComm Size polA polB i
+def polSampleAndAssoc : Path (Policy Size) (polAnd Size (polAnd Size polA polB) polC) (polAnd Size polA (polAnd Size polB polC)) := fun (i : I) => polAndAssoc Size polA polB polC i
+def polSampleOrAssoc : Path (Policy Size) (polOr Size (polOr Size polA polB) polC) (polOr Size polA (polOr Size polB polC)) := fun (i : I) => polOrAssoc Size polA polB polC i
+def polSampleAndTop : Path (Policy Size) (polAnd Size (polTop Size) polA) polA := fun (i : I) => polAndTop Size polA i
+def polSampleOrBot : Path (Policy Size) (polOr Size (polBot Size) polA) polA := fun (i : I) => polOrBot Size polA i
+def polSampleAbsorbAnd : Path (Policy Size) (polAnd Size polA (polOr Size polA polB)) polA := fun (i : I) => polAbsorbAnd Size polA polB i
+-- All eight derived bounded distributive lattice laws (Q-S18-6 (a)).
+def polSampleAndTopR : Path (Policy Size) (polAnd Size polA (polTop Size)) polA := polAndTopR Size polA
+def polSampleOrBotR : Path (Policy Size) (polOr Size polA (polBot Size)) polA := polOrBotR Size polA
+def polSampleOrTop : Path (Policy Size) (polOr Size (polTop Size) polA) (polTop Size) := polOrTop Size polA
+def polSampleAbsorbOr : Path (Policy Size) (polOr Size polA (polAnd Size polA polB)) polA := polAbsorbOr Size polA polB
+def polSampleAndIdem : Path (Policy Size) (polAnd Size polA polA) polA := polAndIdem Size polA
+def polSampleOrIdem : Path (Policy Size) (polOr Size polA polA) polA := polOrIdem Size polA
+def polSampleAndBot : Path (Policy Size) (polAnd Size (polBot Size) polA) (polBot Size) := polAndBot Size polA
+def polSampleDistOr : Path (Policy Size) (polOr Size polA (polAnd Size polB polC)) (polAnd Size (polOr Size polA polB) (polOr Size polA polC)) := polDistOr Size polA polB polC
+-- Satisfaction at closed Size assignments via polSat.
+def sizeEq : Size -> Size -> Sum Unit Unit :=
+  fun (m : Size) (n : Size) => elim (fun (t : Size) => Size -> Sum Unit Unit)
+    (fun (j : Size) => elim (fun (t : Size) => Sum Unit Unit) btrue (fun (k : Size) (r : Sum Unit Unit) => bfalse) j)
+    (fun (k : Size) (ih : Size -> Sum Unit Unit) (j : Size) => elim (fun (t : Size) => Sum Unit Unit) bfalse (fun (i : Size) (r : Sum Unit Unit) => ih i) j) m n
+def satOnly0 : Size -> Sum Unit Unit := fun (s : Size) => sizeEq s sz0
+def sat0and2 : Size -> Sum Unit Unit := fun (s : Size) => or (sizeEq s sz0) (sizeEq s (szS (szS sz0)))
+def satOnly1 : Size -> Sum Unit Unit := fun (s : Size) => sizeEq s (szS sz0)
+def sat1and3 : Size -> Sum Unit Unit := fun (s : Size) => or (sizeEq s (szS sz0)) (sizeEq s (szS (szS (szS sz0))))
+def satSampleOnly0 : Sum Unit Unit := polSat Size satOnly0 polSample
+def satSample02 : Sum Unit Unit := polSat Size sat0and2 polSample
+def satDist02 : Sum Unit Unit := polSat Size sat0and2 polDistSample
+def satTopVal : Sum Unit Unit := polSat Size satOnly1 (polTop Size)
+def satBotVal : Sum Unit Unit := polSat Size satOnly1 (polBot Size)
+def satMap02 : Sum Unit Unit := polSat Size sat1and3 polMapSample
+def satSampleOnly0False : Path (Sum Unit Unit) satSampleOnly0 bfalse := refl
+def satSample02True : Path (Sum Unit Unit) satSample02 btrue := refl
+def satDist02True : Path (Sum Unit Unit) satDist02 btrue := refl
+def satTopValTrue : Path (Sum Unit Unit) satTopVal btrue := refl
+def satBotValFalse : Path (Sum Unit Unit) satBotVal bfalse := refl
+def satMap02True : Path (Sum Unit Unit) satMap02 btrue := refl
+-- Path invariance of polSat along polDist and polAbsorbAnd.
+def polSatDistPath : Path (Sum Unit Unit) (polSat Size sat0and2 polSample) (polSat Size sat0and2 polDistSample) :=
+  fun (i : I) => polSat Size sat0and2 (polDist Size polA polB polC i)
+def polSatAbsorbPath : Path (Sum Unit Unit) (polSat Size satOnly0 (polAnd Size polA (polOr Size polA polB))) (polSat Size satOnly0 polA) :=
+  fun (i : I) => polSat Size satOnly0 (polAbsorbAnd Size polA polB i)

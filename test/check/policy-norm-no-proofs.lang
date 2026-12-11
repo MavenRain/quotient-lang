@@ -1,0 +1,11 @@
+-- polNorm requires all four Owner order proofs (ownerEqSound, ownerEqRefl,
+-- ownerLeFlip and ownerLeTrans). Without ownerLeTrans, the front end does
+-- not splice kernel/policy.lang, so polNorm is NAME_UNKNOWN (S18 u3).
+keyspace Bal : Size -> Key
+def Owner : Type 0 := Size
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip
+def bad : List (List Owner) := polNorm (polAtom Owner sz0)

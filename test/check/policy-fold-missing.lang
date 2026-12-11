@@ -1,0 +1,17 @@
+-- A fold out of Policy needs all fourteen constructor cases, including the
+-- bounded distributive lattice path clauses. This fold into Policy Size has
+-- thirteen cases and omits polDist, so it gives REFUSE_BAG_NONCOMM (S18,
+-- USER rulings Q-S18-2 (a) and Q-S18-6 (a)).
+def f : Policy Size -> Policy Size :=
+  fun (p : Policy Size) =>
+    fold (fun (a : Size) => polAtom Size a) (polTop Size) (polBot Size)
+      (fun (l : Policy Size) (r : Policy Size) => polAnd Size l r)
+      (fun (l : Policy Size) (r : Policy Size) => polOr Size l r)
+      (fun (x : Policy Size) (y : Policy Size) (z : Policy Size) => fun (i : I) => polAndAssoc Size x y z i)
+      (fun (x : Policy Size) (y : Policy Size) => fun (i : I) => polAndComm Size x y i)
+      (fun (x : Policy Size) => fun (i : I) => polAndTop Size x i)
+      (fun (x : Policy Size) (y : Policy Size) (z : Policy Size) => fun (i : I) => polOrAssoc Size x y z i)
+      (fun (x : Policy Size) (y : Policy Size) => fun (i : I) => polOrComm Size x y i)
+      (fun (x : Policy Size) => fun (i : I) => polOrBot Size x i)
+      (fun (x : Policy Size) (y : Policy Size) => fun (i : I) => polAbsorbAnd Size x y i)
+      (fun (x : Policy Size) (y : Policy Size) (p0 : Path (Policy Size) x y) (q0 : Path (Policy Size) x y) => fun (i : I) => fun (j : I) => polSquash Size x y p0 q0 i j) p

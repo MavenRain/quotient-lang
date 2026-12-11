@@ -1,0 +1,9 @@
+-- ownerLeFlip must have the type of its key lemma in kernel/key-eq.lang, with Owner for Key (USER ruling Q-S18-2 (a)).
+keyspace Bal : Nat -> Key
+def Owner : Type 0 := Nat
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := natEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := natEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := natLeTrans
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := natLeTrans

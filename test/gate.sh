@@ -150,6 +150,53 @@ if ! rg -q -F 'the pfinIdem case is the idempotent clause (law L2)' "$tmp/err"; 
   echo "FAIL pfin-no-idem.lang: the message does not name the pfinIdem case"
   fail=$((fail + 1))
 fi
+# A fold out of Policy with a wrong case count names the bounded distributive
+# lattice clauses, and the Owner slot must be first-order data (S18, USER
+# rulings Q-S18-2 (a) and Q-S18-6 (a)).
+build/langc check test/check/policy-fold-missing.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'the polAndComm, polOrComm, polAbsorbAnd and polDist cases are the bounded distributive lattice clauses (S18, Q-S18-2 (a))' "$tmp/err"; then
+  echo "FAIL policy-fold-missing.lang: the message does not name the Policy lattice clauses"
+  fail=$((fail + 1))
+fi
+build/langc check test/check/sig-owner-higher.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'Owner: the slot Owner must be first-order data' "$tmp/err"; then
+  echo "FAIL sig-owner-higher.lang: the message does not name the Owner slot"
+  fail=$((fail + 1))
+fi
+# Policy normalizer refusals (S18 u3): Owner family, 7-law fold into NFr,
+# and polNorm without ownerLeTrans.
+build/langc check test/check/policy-norm-owner-family.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'Owner: the slot Owner must have the type Type 0' "$tmp/err"; then
+  echo "FAIL policy-norm-owner-family.lang: the message does not name the Owner slot type"
+  fail=$((fail + 1))
+fi
+build/langc --kit check test/check/policy-norm-bad-fold.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'the polAndComm, polOrComm, polAbsorbAnd and polDist cases are the bounded distributive lattice clauses (S18, Q-S18-2 (a))' "$tmp/err"; then
+  echo "FAIL policy-norm-bad-fold.lang: the message does not name the Policy lattice clauses"
+  fail=$((fail + 1))
+fi
+build/langc --kit check test/check/policy-norm-no-proofs.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'bad: unknown name polNorm' "$tmp/err"; then
+  echo "FAIL policy-norm-no-proofs.lang: the message does not name unknown polNorm"
+  fail=$((fail + 1))
+fi
+# Policy address and soundness refusals (S18 u4): missing polLeaf, program
+# axiom polLeafInj, and non-law def using polClauseSound (rule O7).
+build/langc --kit check test/check/policy-addr-no-leaf.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'bad: unknown name polAddr' "$tmp/err"; then
+  echo "FAIL policy-addr-no-leaf.lang: the message does not name unknown polAddr"
+  fail=$((fail + 1))
+fi
+build/langc --kit check test/check/policy-addr-axiom.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'an axiom has no proof (rule R2)' "$tmp/err"; then
+  echo "FAIL policy-addr-axiom.lang: the message does not name rule R2"
+  fail=$((fail + 1))
+fi
+build/langc --kit check test/check/policy-addr-sound-def.lang 2>"$tmp/err" >/dev/null || true
+if ! rg -q -F 'uses a law-only name' "$tmp/err"; then
+  echo "FAIL policy-addr-sound-def.lang: the message does not name rule O7 law-only use"
+  fail=$((fail + 1))
+fi
 echo "time hint: $time_hint checked"
 
 # Each line of test/eval/expect.txt is `FILE NAME [ARGS] => OUTPUT`. `langc eval`

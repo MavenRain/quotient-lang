@@ -1,0 +1,2 @@
+-- Policy is a defined name of the design signature (slice S18, USER ruling Q-S18-2 (a)): a program def is refused.
+def Policy : Type 0 := Unit

@@ -17,7 +17,21 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S17 DONE (2026-12-10): T2 (Q-R8 (a)), the ZK circuit IR ported
+Status: S18 DONE (2026-12-10): policy normal forms (D1 sec 12, Q-R7
+(a)). `domain/domain.lang` (566 lines) has the family `Policy (A : Type
+0)`, the free bounded distributive lattice on `A`: 5 point
+constructors, 8 path constructors and `polSquash` (Q-S18-6 (a)), with
+`polIsSet`, `polFold`, `polMap`, `polSat` and 8 derived laws. The
+policy prelude of `src/front/front.c` (4594 lines) is over the slot
+`Owner` (Q-S18-2 (a)). `polNorm` gives the normal form: a sorted
+antichain of sorted clauses (Q-S18-3 (a)). `polAddr` is the Merkle root
+of the normal form on a right spine. `polClauseProof` and
+`polClauseVerify` show one clause, and the law `polClauseSound` holds
+under O3 with the new kernel assumption row `polLeafInj` (Q-S18-4 (a)).
+No refusal code is new (Q-S18-5 (a)). The gate checks 85 examples, 281
+check refusals and 266 evals. Mutants: 26 of 26 KILLED. `AGENTS.md` and
+`README.md` are updated to S18.
+S17 DONE (2026-12-10): T2 (Q-R8 (a)), the ZK circuit IR ported
 from zkml-lang. `langc circuit` (`src/circuit.c`, 2814 lines) emits the
 step-relation words stream (BN254 faithful u64 and BabyBear
 `noOverflow`). `--witness FILE` writes the witness block and `--compose
@@ -163,8 +177,8 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S18 (policy
-normal forms, D1 sec 12, Q-R7 (a)).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S19 (the
+close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md and the final gate).
 
 ## 1. Rulings
 
@@ -258,7 +272,7 @@ name: a program that uses it gets a refusal (section 7).
 | X15 | `QC b` (signer set outside, signatures inside the truncation) | sec 4 | (none) | KEEP, v1 (Q-R6 (a)). S4 DONE: the QC prelude; the program bit `quorum : Pfin Node -> bit` is in the `Sigma`, outside the truncation (Q-S4-5 (a)) | S4 |
 | X16 | `Pfin A`, `in`, `union`, `Mempool = Pfin AuthTx` | sec 6 | (none) | KEEP: gossip merge is union. S3 DONE: `Pfin A`, `in` and `union`. `Mempool` moves to S4, because it needs `AuthTx` (S4). S4 DONE: `Mempool = Pfin AuthTx` in the auth prelude | S3, S4 |
 | X17 | `reads`, `writes : Body -> Pfin Key`; frame law gives commute | sec 7 | (none) | KEEP: the core checker feature (section 5) | S5 |
-| X18 | `FinMap Key Val`, `canon`, `root`, inclusion proof, `Digest` | sec 12 | (none) | KEEP: binding is assumption O1; policy normal forms later (Q-R7 (a)). S8 DONE: the Store `FinMap` prelude HIT with the path generators `fmOver` and `fmComm`, and the lookup (Q-S8-1 (a)); the bridge `storeState` with the SIG_PROGRAM row `valZero` (Q-S8-2 (a)); `canon` on the generated `keyLe` (Q-S8-5 (a)), with `canonIsSorted`; `root` is a Merkle fold on a right spine over `canon` (Q-S8-3 (b), Q-S8-7 (a)), with `storeLeaf`, `nodeDigest` and `storeRoot`; the inclusion verifier `inclVerify` and the lemma `inclSound` (Q-S8-8 (b)); `nat_le_open` in eval.c (Q-S8-9 (a)); examples/finmap.lang, keyorder.lang, merkle.lang, incl-sound.lang | S8 |
+| X18 | `FinMap Key Val`, `canon`, `root`, inclusion proof, `Digest` | sec 12 | (none) | KEEP: binding is assumption O1; policy normal forms in S18 (Q-R7 (a)). S8 DONE: the Store `FinMap` prelude HIT with the path generators `fmOver` and `fmComm`, and the lookup (Q-S8-1 (a)); the bridge `storeState` with the SIG_PROGRAM row `valZero` (Q-S8-2 (a)); `canon` on the generated `keyLe` (Q-S8-5 (a)), with `canonIsSorted`; `root` is a Merkle fold on a right spine over `canon` (Q-S8-3 (b), Q-S8-7 (a)), with `storeLeaf`, `nodeDigest` and `storeRoot`; the inclusion verifier `inclVerify` and the lemma `inclSound` (Q-S8-8 (b)); `nat_le_open` in eval.c (Q-S8-9 (a)); examples/finmap.lang, keyorder.lang, merkle.lang, incl-sound.lang. S18 DONE: the `Policy` HIT (Q-S18-2 (a), Q-S18-6 (a)), `polNorm` and the `PolicyExpr` helpers (Q-S18-3 (a)), `polAddr`, `polClauseProof`, `polClauseVerify` and `polClauseSound` under O3 (Q-S18-4 (a)); examples/policy.lang, policy-norm.lang, policy-addr.lang | S8, S18 |
 | X19 | `Valid r r'`, `compose` | sec 13 | (none) | KEEP: the T2 circuit emits `Valid`; `compose` uses L4 and O1 once. S8 DONE: the prelude defs `Valid r r'` (a `Trunc1` over two stores `s`, `s2` and a trace `t`, with `storeRoot s = r` and `storeRoot s2 = r'`) and `compose` (Q-S8-4 (a)); `langc check --json` of examples/valid.lang lists `rootInj` in `axioms`. S17 DONE: `langc circuit` emits step-relation circuits for `Valid` and the aggregation record for `compose` (Q-S17-2 (a), Q-S17-3 (a), Q-S17-31 (a), Q-S17-32 (a)); `halo2print`, `plonky3print` and `llzkprint` print the step circuits (Q-S17-1 (c)); `examples/compose-steps.lang` | S8, S17 |
 | X20 | shards: `Trace (B1 + B2) ~ Trace B1 x Trace B2` | sec 11 | (none) | KEEP as a T3 report fact (cross-shard letter count), no type. S11 DONE: `langc report` emits `shards` with `touched`, `cross_shard_letter_count`, `cross_shard_letters` and the `D` graph `components` (Q-S11-5 (a), Q-S11-20 (a) to Q-S11-23 (a)) | S11 |
 | X21 | `D = (Body x Body) minus Ind`, the MEV surface | sec 14 | Summary | KEEP: T3 lists the `D` pairs. S6 DONE: front.c generates `D : Body -> Body -> Flag`, the negation of `ind` (Q-S6-7 (a)); S11 DONE: `langc report` lists every non-`ind` pair in `d_surface` (`dep` as `always`, `ind-if` as `conditional`; Q-S11-2 (a), Q-S11-10 (a)) | S6, S11 |
@@ -350,6 +364,43 @@ declarations after it:
 `Delta` is `Delta Value` only (the instance `Net` of section 3). A
 program without an `Asset` slot gets no value prelude: `Value` is then
 an unknown name (NAME_UNKNOWN, `test/check/value-no-asset.lang`).
+
+The policy layer (S18, D1 sec 12, Q-S18-2 (a) to Q-S18-6 (a)):
+
+- The family `Policy (A : Type 0)` in `domain/domain.lang`: `polAtom`,
+  `polTop`, `polBot`, `polAnd`, `polOr`, the 8 paths `polAndAssoc`,
+  `polAndComm`, `polAndTop`, `polOrAssoc`, `polOrComm`, `polOrBot`,
+  `polAbsorbAnd` and `polDist`, and the squash `polSquash`. The 8
+  derived laws are defs: `polAndTopR`, `polOrBotR`, `polOrTop`,
+  `polAbsorbOr`, `polAndIdem`, `polOrIdem`, `polAndBot` and
+  `polDistOr`. A fold or elim out of `Policy` without the path clauses
+  is refused (REFUSE_BAG_NONCOMM, as for `Pfin` and `Trace`).
+- The slot `Owner` must be first-order data (REFUSE_SIG). The program
+  gives `ownerEq`, `ownerLe`, `ownerEqSound`, `ownerEqRefl`,
+  `ownerLeFlip` and `ownerLeTrans`. For the address, the program also
+  gives `polLeaf : Owner -> Digest`.
+- `polNorm : Policy Owner -> List (List Owner)` is a `polFold` into
+  the normal forms: a sorted antichain of sorted clauses (an
+  irredundant DNF). Equal policies have the same normal form by
+  construction. The `PolicyExpr` helpers give a first-order form of a
+  policy for the Wasm target.
+- `polAddr p` is `polRoot (polNorm p)`: a Merkle fold on a right spine
+  over the clause digests (`polLeaf`, `clauseDigest`, `nodeDigest`).
+- `polClauseProof c a` gives the digests of the clauses before `c` and
+  the root of the clauses after it. `polClauseVerify` folds them to a
+  root. `polClauseSound` (section 6, O3): if that root is `polAddr p`,
+  then `c` is a clause of `polNorm p`.
+
+Privacy cost (Q-S18-4 (a)). A flat reveal shows the full normal form:
+each clause and each owner, for the spent clause and for all the
+unspent clauses. The normal form can be exponential in the size of the
+policy: a conjunction of `n` disjunctions of 2 owners has `2^n`
+clauses. A clause proof shows less: the owners of the spent clause, the
+position of that clause on the spine and thus a lower bound on the
+clause count. It hides the owners of the unspent clauses. In
+`examples/policy-addr.lang` the policy `(a or b) and (c or d)` has 4
+clauses: the flat reveal shows 8 owner entries, and a clause proof
+shows 2 owners and 1 digest.
 
 ## 5. Footprint checking (RULED: X17, Q-R5 (a))
 
@@ -495,6 +546,12 @@ Assumptions (named, never proved in the language):
   S8 DONE: the kernel assumption rows `nodeDigestInj`, `storeLeafInj`
   and `nodeNotEmpty` (Q-S8-8 (b)), for the proof of `inclSound`. A
   program axiom keeps REFUSE_AXIOM (rule R2).
+  S18 DONE: the kernel assumption row `polLeafInj` (Q-S18-4 (a)), for
+  the proof of `polClauseSound`. `langc check --json` lists it in
+  `axioms` when a program reaches it. `clauseDigestInj`,
+  `polClauseEntry` and `polClauseSound` are law defs of the policy
+  prelude. The laws of `Policy` are not rows of `langc report`: L1 to
+  L9 do not change (Q-S18-5 (a)).
 
 `langc check --json` counts each discharged law and lists O1 to O3 as
 assumptions (A2; S13 DONE: `version` 1, `progress` counts `parsed`,
@@ -732,7 +789,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S15 | A3 and A5: SKILL.md, G1 to G5, AGENTS.md and the README table final. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 3 of 3 skill negatives, 0 failures). Mutants: 9 of 9 KILLED (M1 to M3 in test/skilltool.c, M4 to M6 in skills/quotient-lang/SKILL.md, M7 in examples/skill/g1-transfer.lang, M8 in examples/skill/g2-utxo.lang, M9 in examples/skill/kit.txt). |
 | S16 | A6: the token comparison. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, review regressions passed, 0 failures). Mutants: 7 of 7 non-equivalent KILLED (M1 in test/tokcount.c, M2 and M3 in docs/TOKEN-BASELINE.md, M4b and M5 to M7 in Makefile; M4a guest G1 with --kit in Makefile EQUIVALENT). |
 | S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | DONE: serial gate EXIT 0 (82 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 83 valid Wasm modules, 83 notrap Wasm modules, 4 Wasm refusals, 13 step exports, 31 footprint modules, 5788 differential cases with 0 mismatches, 1818 step runs, 27 ind rows, 83 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 314 report rows, report regressions passed, 87 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, 7 circuit goldens, 12 circuit refusals, 13 circuit usage checks, 2 circuit witness goldens, 2 circuit witness prefixes, 6 circuit witness refusals, 5 halo2 reader checks, 6 halo2 writer refusals, 77 fr vectors, 2 halo2 rows, 10 halo2 refusals, 4 halo2-check recipe checks, 6 plonky3 reader checks, 6 plonky3 writer refusals, 4 plonky3 render checks, 2 plonky3 rows, 10 plonky3 refusals, 4 plonky3-check recipe checks, 5 llzk rows, 3 llzk steps, 17 llzk refusals, review regressions passed, 0 failures). Mutants: 8 of 8 KILLED (M1 to M7 in src/circuit.c, M8 in src/main.c; cited from u6, no rerun, Q-S17-37 (a)). Offline (cited, Q-S17-38 (a)): `make halo2-check` 4 accepted and 8 rejected; `make plonky3-check` 2 accepted, 4 rejected and 0 warnings. |
-| S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | |
+| S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | DONE: serial gate EXIT 0 (85 examples, 30 parse refusals, 281 check refusals, 10 kit-only refusals, 266 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 86 valid Wasm modules, 86 notrap Wasm modules, 4 Wasm refusals, 13 step exports, 31 footprint modules, 6012 differential cases with 0 mismatches, 1818 step runs, 27 ind rows, 86 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 323 report rows, report regressions passed, 90 fmt examples, 266 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, 7 circuit goldens, 12 circuit refusals, 13 circuit usage checks, 2 circuit witness goldens, 2 circuit witness prefixes, 6 circuit witness refusals, 5 halo2 reader checks, 6 halo2 writer refusals, 77 fr vectors, 2 halo2 rows, 10 halo2 refusals, 4 halo2-check recipe checks, 6 plonky3 reader checks, 6 plonky3 writer refusals, 4 plonky3 render checks, 2 plonky3 rows, 10 plonky3 refusals, 4 plonky3-check recipe checks, 5 llzk rows, 3 llzk steps, 17 llzk refusals, review regressions passed, 0 failures). Mutants: 26 of 26 KILLED (U2M1 to U2M10, U3M1 to U3M8 and U4M1 to U4M8 in src/front/check.c, src/front/front.c, src/front/json.c and domain/domain.lang; cited from u4, no rerun). |
 | S19 | Close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md, final gate. | |
 
 S3 mutants (12 rows; a serial `make -B check` for each mutant, then a
@@ -797,7 +854,11 @@ restore check and a serial gate): 8 KILLED.
   `valueBal`, a count by `valueCount`; `Delta` is the formal
   differences of `Value`, with the path `deltaEq` when
   `a + d = c + b`; `Balanced d` is a path to `deltaZero`; `+` on
-  `Delta` is `deltaAdd` (section 4).
+  `Delta` is `deltaAdd` (section 4). S18 (D1 sec 12, as built): a
+  policy is a point of the free bounded distributive lattice `Policy
+  Owner`; its normal form is `polNorm`, a sorted antichain of sorted
+  clauses; its address is `polAddr`, the Merkle root of the normal
+  form; section 4 gives the privacy cost.
 - K2 D1 marks these as not mechanized: the concat law (sec 1), `Balanced`
   (sec 3), `QC` (sec 4), the frame law (sec 7), the consensus colimit
   (sec 10), shards (sec 11), `FinMap` and `root` (sec 12). The checker of
@@ -827,6 +888,15 @@ restore check and a serial gate): 8 KILLED.
   with two `Valid` instances, public roots `r` and `r3`, one equality
   on `r2` and the assumption `rootInj`. S17 does not emit an in-circuit
   proof verifier; recursive proof verification stays open.
+- K9 Policy lemmas (S18, Q-S18-4 (a)): three items stay open. (1) The
+  general completeness lemma `polClauseVerify c (polClauseProof c a) =
+  polRoot a` for a member `c`; S18 has closed `refl` rows only. (2) A
+  `polSat` corollary for a revealed clause. (3) The retraction
+  `polReadback (polNorm p) = p`.
+- K10 Arena limit (S18): the check of a policy with 3 factors and 8
+  clauses, `(a or b) and (c or d) and (e or f)`, goes above the 1 GiB
+  arena in `polNorm`. `examples/policy-addr.lang` uses 2 factors and 4
+  clauses.
 
 ## 14. Questions for the USER
 
@@ -2005,3 +2075,19 @@ recommendation (a).
 - Q-S17-40: RULED (a), USER, 2026-12-10 (S17 s33): `docs/PLAN.md`
   section 14 records Q-S17-s1-1 and Q-S17-1 to Q-S17-40 as one short
   entry each.
+- Q-S18-1: RULED (a), USER, 2026-12-10 (S18 s1): audit the 10-file
+  diff of the S17 commit `78a8c72` and run one serial base gate; cite
+  the S17 mutants.
+- Q-S18-2: RULED (a), USER, 2026-12-10 (S18 s1): `Policy (A : Type 0)`
+  is a cell-monad HIT in `domain/domain.lang`, with a prelude over the
+  slot `Owner`.
+- Q-S18-3: RULED (a), USER, 2026-12-10 (S18 s1): `polNorm` is a
+  `polFold` into sorted antichains, with the `PolicyExpr` helpers.
+- Q-S18-4: RULED (a), USER, 2026-12-10 (S18 s1): `polAddr` is a Merkle
+  fold on a right spine; clause proofs with `polClauseSound` under O3;
+  privacy-cost notes in this file.
+- Q-S18-5: RULED (a), USER, 2026-12-10 (S18 s1): no new refusal code
+  (REFUSE_SIG, REFUSE_BAG_NONCOMM); `langc report` L1 to L9, `langc
+  mcp`, `langc fmt` and `langc circuit` do not change.
+- Q-S18-6: RULED (a), USER, 2026-12-10 (S18 s3): 8 path constructors
+  and `polSquash` (14 constructors); the other 8 lattice laws are defs.

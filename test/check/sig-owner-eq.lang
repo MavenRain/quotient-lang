@@ -1,0 +1,3 @@
+-- ownerEq must have the type Owner -> Owner -> Flag (USER ruling Q-S18-2 (a)).
+def Owner : Type 0 := Nat
+def ownerEq : Owner -> Owner -> Nat := fun (a : Owner) (b : Owner) => a

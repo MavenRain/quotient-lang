@@ -55,7 +55,7 @@ gives a store equality only under `rootInj`), so give the `O1` row of
 `build/langc --kit report FILE.lang` with each use, and state no store
 equality without it.
 
-## Status (S17)
+## Status (S18)
 
 The slices S0 to S14 give the kernel with R0 and `REFUSE_NOT_IN_DESIGN`
 (S1), the value layer (`Amount`, `Bag`, `Value`, `Balance`, `Delta`; S2),
@@ -77,8 +77,12 @@ token rows in `test/gate.sh`, the token recipe check in `test/review.sh`,
 the printers `halo2print`, `plonky3print` and `llzkprint`,
 `examples/compose-steps.lang`, `test/circuit/`, `test/halo2/`,
 `test/plonky3/`, `test/llzk/`, `make halo2-check` and
-`make plonky3-check`. The next slices are S18 (policy normal forms) and
-S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
+`make plonky3-check`. S18 adds policy normal forms: the family `Policy`
+in `domain/domain.lang`, the policy prelude over the slot `Owner`
+(`polNorm`, `polAddr`, `polClauseProof`, `polClauseVerify` and
+`polClauseSound` under O3 with `polLeafInj`), `examples/policy.lang`,
+`examples/policy-norm.lang` and `examples/policy-addr.lang`. The next
+slice is S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
 are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
 
 ## Commands that work now

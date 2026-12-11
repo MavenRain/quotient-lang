@@ -526,7 +526,7 @@ static int axiom_row_json(const Machine *m, const unsigned char *seen, const cha
    order. */
 static int assumptions_json(const Machine *m, Out *out) {
   static const char *const o1_names[] = {"rootInj"};
-  static const char *const o3_names[] = {"nodeDigestInj", "storeLeafInj", "nodeNotEmpty"};
+  static const char *const o3_names[] = {"nodeDigestInj", "storeLeafInj", "nodeNotEmpty", "polLeafInj"};
   unsigned char seen[m->def_count + 1u];
   uint32_t agg;
   int agg_used;
@@ -543,7 +543,7 @@ static int assumptions_json(const Machine *m, Out *out) {
     && put_string(out, agg < m->def_count ? "open" : "not-used")
     && put_text(out, agg_used ? ",\"used\":true" : ",\"used\":false")
     && put_text(out, ",\"symbols\":[]},")
-    && axiom_row_json(m, seen, "O3", o3_names, 3, out)
+    && axiom_row_json(m, seen, "O3", o3_names, 4, out)
     && put_text(out, "]");
 }
 

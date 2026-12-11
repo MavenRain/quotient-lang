@@ -125,3 +125,16 @@ sig-utxo-eq-refl.lang
 sig-utxo-le-flip.lang
 sig-utxo-le-trans.lang
 sig-utxo-order.lang
+sig-owner-eq.lang
+sig-owner-le.lang
+sig-pol-leaf.lang
+sig-owner-eq-sound.lang
+sig-owner-eq-refl.lang
+sig-owner-le-flip.lang
+sig-owner-le-trans.lang
+sig-owner-order.lang
+policy-norm-bad-fold.lang
+policy-norm-no-proofs.lang
+policy-addr-no-leaf.lang
+policy-addr-axiom.lang
+policy-addr-sound-def.lang

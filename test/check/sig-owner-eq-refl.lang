@@ -1,0 +1,9 @@
+-- ownerEqRefl must have the type of its key lemma in kernel/key-eq.lang, with Owner for Key (USER ruling Q-S18-2 (a)).
+keyspace Bal : Nat -> Key
+def Owner : Type 0 := Nat
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := natEqSound
+def ownerEqRefl : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := natEqSound
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := natLeFlip
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := natLeTrans

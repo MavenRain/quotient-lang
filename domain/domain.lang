@@ -425,3 +425,142 @@ and Echo := echoBack (backHop : Hop)
 -- Maybe (S2, USER ruling Q-S2-2 (a)): the result of amountAdd and
 -- amountSub. none is the abort value at overflow and at underflow.
 def Maybe : Type 0 -> Type 0 := fun (A : Type 0) => Option A
+-- The spending policy (S18, USER rulings Q-S18-2 (a) and Q-S18-6 (a),
+-- rule R1): the free bounded distributive lattice on A. polAtom is the
+-- generator, polTop and polBot the bounds, polAnd the meet and polOr
+-- the join. Eight 1-cell paths give the minimal bounded distributive
+-- lattice laws, and polSquash makes Policy A a set. A fold or elim out
+-- of Policy with the wrong case count gives REFUSE_BAG_NONCOMM.
+family Policy (A : Type 0) := polAtom (polGen : A)
+  | polTop
+  | polBot
+  | polAnd (polAndL : Policy A) (polAndR : Policy A)
+  | polOr (polOrL : Policy A) (polOrR : Policy A)
+  | polAndAssoc (polAAX : Policy A) (polAAY : Policy A) (polAAZ : Policy A) (i : I)
+    [ ~i -> polAnd A (polAnd A polAAX polAAY) polAAZ, i -> polAnd A polAAX (polAnd A polAAY polAAZ) ]
+  | polAndComm (polACX : Policy A) (polACY : Policy A) (i : I)
+    [ ~i -> polAnd A polACX polACY, i -> polAnd A polACY polACX ]
+  | polAndTop (polATX : Policy A) (i : I)
+    [ ~i -> polAnd A (polTop A) polATX, i -> polATX ]
+  | polOrAssoc (polOAX : Policy A) (polOAY : Policy A) (polOAZ : Policy A) (i : I)
+    [ ~i -> polOr A (polOr A polOAX polOAY) polOAZ, i -> polOr A polOAX (polOr A polOAY polOAZ) ]
+  | polOrComm (polOCX : Policy A) (polOCY : Policy A) (i : I)
+    [ ~i -> polOr A polOCX polOCY, i -> polOr A polOCY polOCX ]
+  | polOrBot (polOBX : Policy A) (i : I)
+    [ ~i -> polOr A (polBot A) polOBX, i -> polOBX ]
+  | polAbsorbAnd (polAbAX : Policy A) (polAbAY : Policy A) (i : I)
+    [ ~i -> polAnd A polAbAX (polOr A polAbAX polAbAY), i -> polAbAX ]
+  | polDist (polDX : Policy A) (polDY : Policy A) (polDZ : Policy A) (i : I)
+    [ ~i -> polAnd A polDX (polOr A polDY polDZ), i -> polOr A (polAnd A polDX polDY) (polAnd A polDX polDZ) ]
+  | polSquash (polFrom : Policy A) (polTo : Policy A) (polLeft : Path (Policy A) polFrom polTo) (polRight : Path (Policy A) polFrom polTo) (i : I) (j : I)
+    [ ~i -> polLeft @ j, i -> polRight @ j, ~j -> polFrom, j -> polTo ]
+def polIsSet : (A : Type 0) -> isSet (Policy A) :=
+  fun (A : Type 0) (x : Policy A) (y : Policy A) (p : Path (Policy A) x y) (q : Path (Policy A) x y) => fun (i : I) => fun (j : I) => polSquash A x y p q i j
+-- The fold out of Policy (S18, USER rulings Q-S18-2 (a) and Q-S18-6 (a)):
+-- a map from A into a bounded distributive lattice M that is a set extends
+-- to Policy A. The cases are the laws of M, in the order of the constructors.
+def polFold : (A : Type 0) -> (M : Type 0) -> isSet M -> (top : M) -> (bot : M) -> (meet : M -> M -> M) -> (join : M -> M -> M) ->
+  ((x : M) -> (y : M) -> (z : M) -> Path M (meet (meet x y) z) (meet x (meet y z))) ->
+  ((x : M) -> (y : M) -> Path M (meet x y) (meet y x)) ->
+  ((x : M) -> Path M (meet top x) x) ->
+  ((x : M) -> (y : M) -> (z : M) -> Path M (join (join x y) z) (join x (join y z))) ->
+  ((x : M) -> (y : M) -> Path M (join x y) (join y x)) ->
+  ((x : M) -> Path M (join bot x) x) ->
+  ((x : M) -> (y : M) -> Path M (meet x (join x y)) x) ->
+  ((x : M) -> (y : M) -> (z : M) -> Path M (meet x (join y z)) (join (meet x y) (meet x z))) ->
+  (A -> M) -> Policy A -> M :=
+  fun (A : Type 0) (M : Type 0) (s : isSet M) (top : M) (bot : M) (meet : M -> M -> M) (join : M -> M -> M)
+    (mAssoc : (x : M) -> (y : M) -> (z : M) -> Path M (meet (meet x y) z) (meet x (meet y z)))
+    (mComm : (x : M) -> (y : M) -> Path M (meet x y) (meet y x))
+    (mTop : (x : M) -> Path M (meet top x) x)
+    (jAssoc : (x : M) -> (y : M) -> (z : M) -> Path M (join (join x y) z) (join x (join y z)))
+    (jComm : (x : M) -> (y : M) -> Path M (join x y) (join y x))
+    (jBot : (x : M) -> Path M (join bot x) x)
+    (abAnd : (x : M) -> (y : M) -> Path M (meet x (join x y)) x)
+    (dist : (x : M) -> (y : M) -> (z : M) -> Path M (meet x (join y z)) (join (meet x y) (meet x z)))
+    (f : A -> M) (p : Policy A) =>
+    fold (fun (a : A) => f a) top bot (fun (x : M) (y : M) => meet x y) (fun (x : M) (y : M) => join x y)
+      (fun (x : M) (y : M) (z : M) => fun (i : I) => mAssoc x y z @ i)
+      (fun (x : M) (y : M) => fun (i : I) => mComm x y @ i)
+      (fun (x : M) => fun (i : I) => mTop x @ i)
+      (fun (x : M) (y : M) (z : M) => fun (i : I) => jAssoc x y z @ i)
+      (fun (x : M) (y : M) => fun (i : I) => jComm x y @ i)
+      (fun (x : M) => fun (i : I) => jBot x @ i)
+      (fun (x : M) (y : M) => fun (i : I) => abAnd x y @ i)
+      (fun (x : M) (y : M) (z : M) => fun (i : I) => dist x y z @ i)
+      (fun (x : M) (y : M) (p0 : Path M x y) (q0 : Path M x y) => fun (i : I) => fun (j : I) => (s x y p0 q0 @ i) @ j) p
+-- The map of Policy is the fold into Policy B.
+def polMap : (A : Type 0) -> (B : Type 0) -> (A -> B) -> Policy A -> Policy B :=
+  fun (A : Type 0) (B : Type 0) (f : A -> B) => polFold A (Policy B) (polIsSet B) (polTop B) (polBot B) (polAnd B) (polOr B)
+    (fun (x : Policy B) (y : Policy B) (z : Policy B) => fun (i : I) => polAndAssoc B x y z i)
+    (fun (x : Policy B) (y : Policy B) => fun (i : I) => polAndComm B x y i)
+    (fun (x : Policy B) => fun (i : I) => polAndTop B x i)
+    (fun (x : Policy B) (y : Policy B) (z : Policy B) => fun (i : I) => polOrAssoc B x y z i)
+    (fun (x : Policy B) (y : Policy B) => fun (i : I) => polOrComm B x y i)
+    (fun (x : Policy B) => fun (i : I) => polOrBot B x i)
+    (fun (x : Policy B) (y : Policy B) => fun (i : I) => polAbsorbAnd B x y i)
+    (fun (x : Policy B) (y : Policy B) (z : Policy B) => fun (i : I) => polDist B x y z i)
+    (fun (a : A) => polAtom B (f a))
+-- bitAnd is the meet of the bit. With or, btrue and bfalse, it makes the
+-- bit a bounded distributive lattice for polSat.
+def bitAnd : Sum Unit Unit -> Sum Unit Unit -> Sum Unit Unit :=
+  fun (a : Sum Unit Unit) (b : Sum Unit Unit) => elim (fun (s : Sum Unit Unit) => Sum Unit Unit) (fun (u : Unit) => bfalse) (fun (u : Unit) => b) a
+def bitAndAssoc : (x : Sum Unit Unit) -> (y : Sum Unit Unit) -> (z : Sum Unit Unit) -> Path (Sum Unit Unit) (bitAnd (bitAnd x y) z) (bitAnd x (bitAnd y z)) :=
+  fun (x : Sum Unit Unit) (y : Sum Unit Unit) (z : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd (bitAnd s y) z) (bitAnd s (bitAnd y z))) refl refl x
+def bitAndComm : (x : Sum Unit Unit) -> (y : Sum Unit Unit) -> Path (Sum Unit Unit) (bitAnd x y) (bitAnd y x) :=
+  fun (x : Sum Unit Unit) (y : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd s y) (bitAnd y s))
+    (bitInd (fun (t : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd bfalse t) (bitAnd t bfalse)) refl refl y)
+    (bitInd (fun (t : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd btrue t) (bitAnd t btrue)) refl refl y) x
+def bitAndTop : (x : Sum Unit Unit) -> Path (Sum Unit Unit) (bitAnd btrue x) x :=
+  fun (x : Sum Unit Unit) => refl
+def bitAbsorbAnd : (x : Sum Unit Unit) -> (y : Sum Unit Unit) -> Path (Sum Unit Unit) (bitAnd x (or x y)) x :=
+  fun (x : Sum Unit Unit) (y : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd s (or s y)) s) refl refl x
+def bitDist : (x : Sum Unit Unit) -> (y : Sum Unit Unit) -> (z : Sum Unit Unit) -> Path (Sum Unit Unit) (bitAnd x (or y z)) (or (bitAnd x y) (bitAnd x z)) :=
+  fun (x : Sum Unit Unit) (y : Sum Unit Unit) (z : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path (Sum Unit Unit) (bitAnd s (or y z)) (or (bitAnd s y) (bitAnd s z))) refl refl x
+-- The satisfaction test (S18, USER ruling Q-S18-2 (a)): polSat folds Policy
+-- into the bit by bitAnd and or.
+def polSat : (A : Type 0) -> (A -> Sum Unit Unit) -> Policy A -> Sum Unit Unit :=
+  fun (A : Type 0) (sat : A -> Sum Unit Unit) => polFold A (Sum Unit Unit) bitIsSet btrue bfalse bitAnd or bitAndAssoc bitAndComm bitAndTop orAssoc orComm orUnitL bitAbsorbAnd bitDist sat
+-- The derived bounded distributive lattice laws (S18, USER ruling Q-S18-6 (a)):
+-- right identities, top absorption, dual absorption, idempotence, bottom
+-- absorption and dual distributivity follow from the eight path constructors.
+def polAndTopR : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polAnd A x (polTop A)) x :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polAnd A x (polTop A)) (polAnd A (polTop A) x) x
+    (fun (i : I) => polAndComm A x (polTop A) i) (fun (i : I) => polAndTop A x i)
+def polOrBotR : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polOr A x (polBot A)) x :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polOr A x (polBot A)) (polOr A (polBot A) x) x
+    (fun (i : I) => polOrComm A x (polBot A) i) (fun (i : I) => polOrBot A x i)
+def polOrTop : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polOr A (polTop A) x) (polTop A) :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polOr A (polTop A) x) (polAnd A (polTop A) (polOr A (polTop A) x)) (polTop A)
+    (fun (i : I) => polAndTop A (polOr A (polTop A) x) (~i)) (fun (i : I) => polAbsorbAnd A (polTop A) x i)
+def polAbsorbOr : (A : Type 0) -> (x : Policy A) -> (y : Policy A) -> Path (Policy A) (polOr A x (polAnd A x y)) x :=
+  fun (A : Type 0) (x : Policy A) (y : Policy A) =>
+    trans (Policy A) (polOr A x (polAnd A x y)) (polOr A (polAnd A x (polTop A)) (polAnd A x y)) x
+      (fun (i : I) => polOr A (polAndTopR A x @ (~i)) (polAnd A x y))
+      (trans (Policy A) (polOr A (polAnd A x (polTop A)) (polAnd A x y)) (polAnd A x (polOr A (polTop A) y)) x
+        (fun (i : I) => polDist A x (polTop A) y (~i))
+        (trans (Policy A) (polAnd A x (polOr A (polTop A) y)) (polAnd A x (polTop A)) x
+          (fun (i : I) => polAnd A x (polOrTop A y @ i)) (polAndTopR A x)))
+def polAndIdem : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polAnd A x x) x :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polAnd A x x) (polAnd A x (polOr A x (polAnd A x x))) x
+    (fun (i : I) => polAnd A x (polAbsorbOr A x x @ (~i))) (fun (i : I) => polAbsorbAnd A x (polAnd A x x) i)
+def polOrIdem : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polOr A x x) x :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polOr A x x) (polOr A x (polAnd A x (polOr A x x))) x
+    (fun (i : I) => polOr A x (polAbsorbAnd A x x (~i))) (polAbsorbOr A x (polOr A x x))
+def polAndBot : (A : Type 0) -> (x : Policy A) -> Path (Policy A) (polAnd A (polBot A) x) (polBot A) :=
+  fun (A : Type 0) (x : Policy A) => trans (Policy A) (polAnd A (polBot A) x) (polAnd A (polBot A) (polOr A (polBot A) x)) (polBot A)
+    (fun (i : I) => polAnd A (polBot A) (polOrBot A x (~i))) (fun (i : I) => polAbsorbAnd A (polBot A) x i)
+def polDistOr : (A : Type 0) -> (x : Policy A) -> (y : Policy A) -> (z : Policy A) -> Path (Policy A) (polOr A x (polAnd A y z)) (polAnd A (polOr A x y) (polOr A x z)) :=
+  fun (A : Type 0) (x : Policy A) (y : Policy A) (z : Policy A) =>
+    fun (k : I) =>
+      (trans (Policy A) (polAnd A (polOr A x y) (polOr A x z)) (polOr A (polAnd A (polOr A x y) x) (polAnd A (polOr A x y) z)) (polOr A x (polAnd A y z))
+        (fun (i : I) => polDist A (polOr A x y) x z i)
+        (trans (Policy A) (polOr A (polAnd A (polOr A x y) x) (polAnd A (polOr A x y) z)) (polOr A (polAnd A x (polOr A x y)) (polAnd A z (polOr A x y))) (polOr A x (polAnd A y z))
+          (fun (i : I) => polOr A (polAndComm A (polOr A x y) x i) (polAndComm A (polOr A x y) z i))
+          (trans (Policy A) (polOr A (polAnd A x (polOr A x y)) (polAnd A z (polOr A x y))) (polOr A x (polOr A (polAnd A z x) (polAnd A z y))) (polOr A x (polAnd A y z))
+            (fun (i : I) => polOr A (polAbsorbAnd A x y i) (polDist A z x y i))
+            (trans (Policy A) (polOr A x (polOr A (polAnd A z x) (polAnd A z y))) (polOr A x (polOr A (polAnd A x z) (polAnd A y z))) (polOr A x (polAnd A y z))
+              (fun (i : I) => polOr A x (polOr A (polAndComm A z x i) (polAndComm A z y i)))
+              (trans (Policy A) (polOr A x (polOr A (polAnd A x z) (polAnd A y z))) (polOr A (polOr A x (polAnd A x z)) (polAnd A y z)) (polOr A x (polAnd A y z))
+                (fun (i : I) => polOrAssoc A x (polAnd A x z) (polAnd A y z) (~i))
+                (fun (i : I) => polOr A (polAbsorbOr A x z @ i) (polAnd A y z))))))) @ (~k)

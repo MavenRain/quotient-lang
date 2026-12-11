@@ -1,0 +1,23 @@
+-- A fold out of Policy Owner into NFr needs all fourteen constructor cases,
+-- including all eight bounded distributive lattice path clauses. This fold
+-- omits polDist (seven law cases), so it gives REFUSE_BAG_NONCOMM (S18,
+-- USER rulings Q-S18-2 (a) and Q-S18-6 (a)).
+keyspace Bal : Size -> Key
+def Owner : Type 0 := Size
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans
+def badNorm : Policy Owner -> NFr :=
+  fun (p : Policy Owner) =>
+    fold nfrAtom nfrTop nfrBot nfrMeet nfrJoin
+      (fun (x : NFr) (y : NFr) (z : NFr) => fun (i : I) => nfrMAssoc x y z @ i)
+      (fun (x : NFr) (y : NFr) => fun (i : I) => nfrMComm x y @ i)
+      (fun (x : NFr) => fun (i : I) => nfrMTop x @ i)
+      (fun (x : NFr) (y : NFr) (z : NFr) => fun (i : I) => nfrJAssoc x y z @ i)
+      (fun (x : NFr) (y : NFr) => fun (i : I) => nfrJComm x y @ i)
+      (fun (x : NFr) => fun (i : I) => nfrJBot x @ i)
+      (fun (x : NFr) (y : NFr) => fun (i : I) => nfrAbAnd x y @ i)
+      (fun (x : NFr) (y : NFr) (p0 : Path NFr x y) (q0 : Path NFr x y) => fun (i : I) => fun (j : I) => (nfrIsSet x y p0 q0 @ i) @ j) p

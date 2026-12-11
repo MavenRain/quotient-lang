@@ -1,0 +1,94 @@
+-- The Merkle policy address and selective clause inclusion proofs
+-- (quotient-lang S18 u4, USER rulings Q-S18-4 (a) and Q-S18-5 (a)).
+-- Owner is Size with the four order proofs, and Digest is Nat with a
+-- non-commutative hash (3a + b + 1) matching merkle.lang and incl-sound.lang.
+keyspace Bal : Size -> Key
+def Owner : Type 0 := Size
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans
+def Digest : Type 0 := Nat
+-- digestAdd x y is x + y, or x when the sum overflows. It has no elim and
+-- no natSucc, so the Wasm host lowers it.
+def digestAdd : Nat -> Nat -> Nat := fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+def polLeaf : Owner -> Digest := fun (o : Owner) => fold 1 (fun (r : Nat) => digestAdd r 1) o
+def nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+def emptyDigest : Digest := 0
+def oA : Owner := sz0
+def oB : Owner := szS sz0
+def oC : Owner := szS oB
+def oD : Owner := szS oC
+def pA : SpendPolicy := polAtom Owner oA
+def pB : SpendPolicy := polAtom Owner oB
+def pC : SpendPolicy := polAtom Owner oC
+def pD : SpendPolicy := polAtom Owner oD
+-- 1. Address invariance: quotient-equal policies compute the same polAddr.
+def pAbsorb : SpendPolicy := polAnd Owner pA (polOr Owner pA pB)
+def pDistL : SpendPolicy := polAnd Owner pA (polOr Owner pB pC)
+def pDistR : SpendPolicy := polOr Owner (polAnd Owner pA pB) (polAnd Owner pA pC)
+def addrA : Digest := polAddr pA
+def addrB : Digest := polAddr pB
+def addrAbsorb : Digest := polAddr pAbsorb
+def addrDistL : Digest := polAddr pDistL
+def addrDistR : Digest := polAddr pDistR
+def addrAbsorbRefl : Path Digest addrAbsorb addrA := refl
+def addrDistRefl : Path Digest addrDistL addrDistR := refl
+def addrDistPath : Path Digest (polAddr pDistL) (polAddr pDistR) := fun (i : I) => polAddr (polDist Owner pA pB pC i)
+-- 2. Distinct policies give distinct closed addresses.
+def addrEqDist : Flag := natEq addrDistL addrDistR
+def addrEqDiff : Flag := natEq addrA addrB
+def addrEqDistRefl : Path Flag addrEqDist flagYes := refl
+def addrEqDiffRefl : Path Flag addrEqDiff flagNo := refl
+-- 3. Selective reveal for (a and b) or c: each clause verifies to polAddr.
+def pSel : SpendPolicy := polOr Owner (polAnd Owner pA pB) pC
+def normSel : List (List Owner) := polNorm pSel
+def addrSel : Digest := polAddr pSel
+def cSel1 : List Owner := cons oA (cons oB nil)
+def cSel2 : List Owner := cons oC nil
+def prSel1 : Prod (List Digest) Digest := polClauseProof cSel1 normSel
+def prSel2 : Prod (List Digest) Digest := polClauseProof cSel2 normSel
+def verifySel1Refl : Path Digest (polClauseVerify cSel1 prSel1) addrSel := refl
+def verifySel2Refl : Path Digest (polClauseVerify cSel2 prSel2) addrSel := refl
+def hasSel1 : Flag := nfHas normSel cSel1
+def hasSel2 : Flag := nfHas normSel cSel2
+def hasSelMiss : Flag := nfHas normSel (cons oA nil)
+def hasSel1Refl : Path Flag hasSel1 flagYes := refl
+def hasSel2Refl : Path Flag hasSel2 flagYes := refl
+def hasSelMissRefl : Path Flag hasSelMiss flagNo := refl
+-- 4. Soundness: a clause proof that verifies to polAddr p proves membership
+-- in polNorm p (law-only under rule O7; lists O3 assumptions nodeDigestInj,
+-- nodeNotEmpty and polLeafInj).
+def soundSel : (c : List Owner) -> (pr : Prod (List Digest) Digest) -> Path Digest (polClauseVerify c pr) addrSel -> Path Flag (nfHas normSel c) flagYes :=
+  fun (c : List Owner) (pr : Prod (List Digest) Digest) => polClauseSound pSel c pr
+def soundSelAt2 : Path Flag (nfHas normSel cSel2) flagYes := polClauseSound pSel cSel2 prSel2 verifySel2Refl
+-- 5. Privacy cost: q = (a or b) and (c or d) has 4 DNF clauses of 2 owners
+-- (8 owners in a flat reveal; the 3-factor 8-clause policy hit the 1 GiB
+-- arena when normalizing through NFr, so we use the 2-factor 4-clause policy
+-- of design section 5). With a selective reveal, what stays visible is the
+-- owners of the spent clause, the branch position (the length of the digest
+-- list) and a lower bound on the clause count. The DNF can grow
+-- exponentially, which is the cost of the flat reveal and of the
+-- normalization itself.
+def sizeAdd : Size -> Size -> Size := fun (a : Size) (b : Size) => fold b (fun (r : Size) => szS r) a
+def sizeToNat : Size -> Nat := fun (s : Size) => fold 0 (fun (r : Nat) => digestAdd r 1) s
+def listLen : (A : Type 0) -> List A -> Size := fun (A : Type 0) (l : List A) => fold (fun (h : A) (r : Size) => szS r) sz0 l
+def revealFull : List (List Owner) -> Size := fun (a : List (List Owner)) => fold (fun (c : List Owner) (r : Size) => sizeAdd (listLen Owner c) r) sz0 a
+def revealClauseOwners : List Owner -> Size := fun (c : List Owner) => listLen Owner c
+def revealClauseDigests : Prod (List Digest) Digest -> Size := fun (pr : Prod (List Digest) Digest) => szS (listLen Digest (first pr))
+def revealClause : List Owner -> Prod (List Digest) Digest -> Size := fun (c : List Owner) (pr : Prod (List Digest) Digest) => sizeAdd (revealClauseOwners c) (revealClauseDigests pr)
+def pQ : SpendPolicy := polAnd Owner (polOr Owner pA pB) (polOr Owner pC pD)
+def normQ : List (List Owner) := polNorm pQ
+def cQ1 : List Owner := cons oA (cons oC nil)
+def prQ1 : Prod (List Digest) Digest := polClauseProof cQ1 normQ
+def verifyQ1Refl : Path Digest (polClauseVerify cQ1 prQ1) (polAddr pQ) := refl
+def revealFullQ : Size := revealFull normQ
+def revealClauseQ1Owners : Size := revealClauseOwners cQ1
+def revealClauseQ1Digests : Size := revealClauseDigests prQ1
+def revealClauseQ1 : Size := revealClause cQ1 prQ1
+def revealFullCount : Nat := sizeToNat revealFullQ
+def revealClauseOwnersCount : Nat := sizeToNat revealClauseQ1Owners
+def revealClauseDigestsCount : Nat := sizeToNat revealClauseQ1Digests
+def revealClauseCount : Nat := sizeToNat revealClauseQ1

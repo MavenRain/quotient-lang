@@ -322,7 +322,7 @@ static const char *const ADMITTED[] = {
   "Valid", "D",
   "Asset", "Owner", "Key", "Val", "Node", "OutRef", "Output", "Query",
   "Answer", "Amount", "State",
-  "Footprint", "History", "Net", "Signers", "Sigs", "Store", "Maybe"
+  "Footprint", "History", "Net", "Signers", "Sigs", "Store", "Maybe", "Policy"
 };
 
 static int admitted_name(const char *name) {
@@ -1548,20 +1548,24 @@ static const Core *fold_family(Call *k, const Core *s, const Value *st) {
 
 static uint32_t find_family(const Machine *m, const char *name);
 
-/* FAM is the family Bag or Pfin of domain/domain.lang (S2 and S3, USER
-   ruling Q-S2-4 (a)). A fold or elim out of Bag or Pfin with a wrong
-   count of cases gives REFUSE_BAG_NONCOMM: the comm case is the
-   commutative clause (law L1) and, at Pfin, the pfinIdem case is the
-   idempotent clause (law L2). At Trace (S6 u3), the traceSwap case is
-   the swap clause of the ind pairs. Other families keep TYPE_MISMATCH. */
+/* FAM is the family Bag, Pfin, Trace or Policy of domain/domain.lang (S2,
+   S3, S6, S18, USER rulings Q-S2-4 (a) and Q-S18-2 (a)). A fold or elim out
+   of these families with a wrong count of cases gives REFUSE_BAG_NONCOMM:
+   the comm case is the commutative clause (law L1), Pfin adds the pfinIdem
+   case (law L2), Trace names traceSwap, and Policy names the bounded
+   distributive lattice clauses. Other families keep TYPE_MISMATCH. */
 static int bag_family(const Machine *m, uint32_t fam) {
-  return fam != NO_FAMILY && (fam == find_family(m, "Bag") || fam == find_family(m, "Pfin") || fam == find_family(m, "Trace"));
+  return fam != NO_FAMILY && (fam == find_family(m, "Bag") || fam == find_family(m, "Pfin") || fam == find_family(m, "Trace") || fam == find_family(m, "Policy"));
 }
 
-/* The clause text of REFUSE_BAG_NONCOMM at FAM (S3): Pfin adds the idem
-   case (law L2). */
+/* The clause text of REFUSE_BAG_NONCOMM at FAM (S3, S6, S18): Pfin adds the
+   idem case (law L2), Trace names traceSwap, and Policy names the bounded
+   distributive lattice clauses. */
 static const char *bag_clause(const Machine *m, uint32_t fam) {
-  return fam == find_family(m, "Pfin") ? "the pfinComm case is the commutative clause (law L1) and the pfinIdem case is the idempotent clause (law L2)" : fam == find_family(m, "Trace") ? "the traceSwap case is the swap clause of the ind pairs (S6 u3)" : "the bagComm case is the commutative clause (law L1)";
+  return fam == find_family(m, "Pfin") ? "the pfinComm case is the commutative clause (law L1) and the pfinIdem case is the idempotent clause (law L2)"
+    : fam == find_family(m, "Trace") ? "the traceSwap case is the swap clause of the ind pairs (S6 u3)"
+    : fam == find_family(m, "Policy") ? "the polAndComm, polOrComm, polAbsorbAnd and polDist cases are the bounded distributive lattice clauses (S18, Q-S18-2 (a))"
+    : "the bagComm case is the commutative clause (law L1)";
 }
 
 /* elim P c1 .. cn x over the domain family of ST outside a block (S7 B1,
@@ -4243,6 +4247,7 @@ static const SigRow SIGNATURE[] = {
   {"outRefLeTrans", SIG_PROGRAM},
   {"nodeDigestInj", SIG_DEFINED},
   {"storeLeafInj", SIG_DEFINED},
+  {"polLeafInj", SIG_DEFINED},
   {"nodeNotEmpty", SIG_DEFINED},
   {"rootInj", SIG_DEFINED},
   {"QC", SIG_DEFINED},
@@ -4270,6 +4275,19 @@ static const SigRow SIGNATURE[] = {
   /* The kernel gives these names at slice S8 unit 3 (the Store FinMap). */
   {"Store", SIG_DEFINED},
   {"lookup", SIG_DEFINED},
+  /* The spending policy names (quotient-lang S18, USER ruling Q-S18-2 (a)):
+     Policy, polNorm and polAddr are kernel-defined, and the Owner order
+     and leaf names are program names with kernel-fixed types. */
+  {"Policy", SIG_DEFINED},
+  {"polNorm", SIG_DEFINED},
+  {"polAddr", SIG_DEFINED},
+  {"ownerEq", SIG_PROGRAM},
+  {"ownerLe", SIG_PROGRAM},
+  {"polLeaf", SIG_PROGRAM},
+  {"ownerEqSound", SIG_PROGRAM},
+  {"ownerEqRefl", SIG_PROGRAM},
+  {"ownerLeFlip", SIG_PROGRAM},
+  {"ownerLeTrans", SIG_PROGRAM},
 };
 
 #define SIG_COUNT ((uint32_t)(sizeof SIGNATURE / sizeof SIGNATURE[0]))
@@ -4282,11 +4300,12 @@ static uint32_t sig_row(const char *name) {
 }
 
 /* The slots that must be first-order data: Asset (valueCount counts with
-   the conversion check, USER ruling Q-S2-5 (a)), Key (Footprint is Pfin
-   Key, USER ruling Q-S3-2 (a)), Body and Witness (USER ruling Q-S4-1
-   (a)), and Digest (USER ruling Q-S4-3 (a)). */
+   the conversion check, USER ruling Q-S2-5 (a)), Owner (Policy Owner,
+   USER ruling Q-S18-2 (a)), Key (Footprint is Pfin Key, USER ruling
+   Q-S3-2 (a)), Body and Witness (USER ruling Q-S4-1 (a)), and Digest
+   (USER ruling Q-S4-3 (a)). */
 static int first_order_slot(const char *name) {
-  return strcmp(name, "Asset") == 0 || strcmp(name, "Key") == 0 || strcmp(name, "Body") == 0 || strcmp(name, "Witness") == 0 || strcmp(name, "Digest") == 0;
+  return strcmp(name, "Asset") == 0 || strcmp(name, "Owner") == 0 || strcmp(name, "Key") == 0 || strcmp(name, "Body") == 0 || strcmp(name, "Witness") == 0 || strcmp(name, "Digest") == 0;
 }
 
 /* The names that a Body must not mention: txid reads the body only (law
@@ -4536,6 +4555,8 @@ static const char *const NODE_EQ_DOMS[] = {"Node", "Node"};
 static const char *const SIGNS_DOMS[] = {"Node", "Body", "Sig"};
 static const char *const OUT_REF_DOMS[] = {"OutRef", "OutRef"};
 static const char *const UTXO_LEAF_DOMS[] = {"OutRef", "Output"};
+static const char *const OWNER_DOMS[] = {"Owner", "Owner"};
+static const char *const POL_LEAF_DOMS[] = {"Owner"};
 
 /* 1 if TV is the function type from the defs NAMES, in this order, to the
    type of btrue. Each domain converts with the def of its name, at one
@@ -4569,33 +4590,56 @@ static int sig_flag_arrows(Checker *c, const Value *tv, const char *const *names
   return want != NULL && cod != NULL && conv_values(c->m, c->level + count, cod, want);
 }
 
+typedef struct {
+  const char *name;
+  const char *type;
+} ProofRow;
+
 /* Q-S8-10 (a): the four OutRef proof rows. The type of each row is the
    type of a key lemma of kernel/key-eq.lang (keyEqSound, keyEqRefl,
    keyLeFlip and keyLeTrans) with OutRef for Key, outRefEq for keyEq and
    outRefLe for keyLe. The program gives the proofs. */
-static const char *const OUT_REF_PROOFS[][2] = {
+static const ProofRow OUT_REF_PROOFS[] = {
   {"outRefEqSound", "(x : OutRef) -> (y : OutRef) -> Path Flag (outRefEq x y) flagYes -> Path OutRef x y"},
   {"outRefEqRefl", "(x : OutRef) -> Path Flag (outRefEq x x) flagYes"},
   {"outRefLeFlip", "(x : OutRef) -> (y : OutRef) -> Path Flag (outRefEq x y) flagNo -> Path Flag (outRefLe y x) (flagIf (outRefLe x y) flagNo flagYes)"},
   {"outRefLeTrans", "(x : OutRef) -> (y : OutRef) -> (z : OutRef) -> Path Flag (outRefLe x y) flagYes -> Path Flag (outRefLe y z) flagYes -> Path Flag (outRefLe x z) flagYes"}};
 #define OUT_REF_PROOF_COUNT (sizeof OUT_REF_PROOFS / sizeof OUT_REF_PROOFS[0])
-/* The index of NAME in OUT_REF_PROOFS; OUT_REF_PROOF_COUNT if NAME is not
-   an OutRef proof row. */
-static size_t out_ref_proof_row(const char *name) {
+
+/* Q-S18-2 (a): the four Owner order proof rows, mirroring OUT_REF_PROOFS
+   with Owner for OutRef, ownerEq for outRefEq and ownerLe for outRefLe. */
+static const ProofRow OWNER_PROOFS[] = {
+  {"ownerEqSound", "(x : Owner) -> (y : Owner) -> Path Flag (ownerEq x y) flagYes -> Path Owner x y"},
+  {"ownerEqRefl", "(x : Owner) -> Path Flag (ownerEq x x) flagYes"},
+  {"ownerLeFlip", "(x : Owner) -> (y : Owner) -> Path Flag (ownerEq x y) flagNo -> Path Flag (ownerLe y x) (flagIf (ownerLe x y) flagNo flagYes)"},
+  {"ownerLeTrans", "(x : Owner) -> (y : Owner) -> (z : Owner) -> Path Flag (ownerLe x y) flagYes -> Path Flag (ownerLe y z) flagYes -> Path Flag (ownerLe x z) flagYes"}};
+#define OWNER_PROOF_COUNT (sizeof OWNER_PROOFS / sizeof OWNER_PROOFS[0])
+
+/* The index of NAME in TABLE; COUNT if NAME is not in TABLE. */
+static size_t proof_row(const ProofRow *table, size_t count, const char *name) {
   size_t i;
-  for (i = 0; i < OUT_REF_PROOF_COUNT && strcmp(OUT_REF_PROOFS[i][0], name) != 0; i++)
+  for (i = 0; i < count && strcmp(table[i].name, name) != 0; i++)
     ;
   return i;
 }
-/* 1 if TV converts with the type of the OutRef proof row NAME. The type
+
+static size_t out_ref_proof_row(const char *name) {
+  return proof_row(OUT_REF_PROOFS, OUT_REF_PROOF_COUNT, name);
+}
+
+static size_t owner_proof_row(const char *name) {
+  return proof_row(OWNER_PROOFS, OWNER_PROOF_COUNT, name);
+}
+
+/* 1 if TV converts with the type of the proof row NAME in TABLE. The type
    comes from check_type of the parsed text of the row (a made def, as for
-   the cell text of a cofamily). The text names the program defs OutRef,
-   outRefEq and outRefLe: if the program does not define them before NAME,
-   the text does not check, and the row is refused. The diagnostic of a
-   failed parse is not kept. */
-static int out_ref_proof_ok(Checker *c, const char *name, const Value *tv) {
+   the cell text of a cofamily). The text names the program slot and order
+   defs: if the program does not define them before NAME, the text does not
+   check, and the row is refused. The diagnostic of a failed parse is not
+   kept. */
+static int proof_ok(Checker *c, const ProofRow *table, size_t count, const char *label, const char *name, const Value *tv) {
   Machine *m = c->m;
-  size_t i = out_ref_proof_row(name);
+  size_t i = proof_row(table, count, name);
   TokenList toks = {0};
   DeclList list = {NULL, 0, 0};
   Diag saved = *m->diag;
@@ -4603,19 +4647,27 @@ static int out_ref_proof_ok(Checker *c, const char *name, const Value *tv) {
   char *text;
   size_t cap;
   int ok;
-  if (i == OUT_REF_PROOF_COUNT)
+  if (i == count)
     return 0;
-  cap = strlen(OUT_REF_PROOFS[i][1]) + 64u;
+  cap = strlen(table[i].type) + 64u;
   text = arena_alloc(m->arena, cap);
   if (text == NULL)
     return 0;
-  snprintf(text, cap, "def outRefProof : %s := flagYes", OUT_REF_PROOFS[i][1]);
-  ok = lex_internal(m->arena, "out-ref-proof", text, strlen(text), &toks, m->diag) && parse_source(m->arena, "out-ref-proof", ORIGIN_DOMAIN, &toks, &list, m->diag) && list.count == 1u;
+  snprintf(text, cap, "def sigProof : %s := flagYes", table[i].type);
+  ok = lex_internal(m->arena, label, text, strlen(text), &toks, m->diag) && parse_source(m->arena, label, ORIGIN_DOMAIN, &toks, &list, m->diag) && list.count == 1u;
   if (!ok)
     *m->diag = saved;
   else
     want = eq_type_value(c, list.items[0].type);
   return want != NULL && conv_values(m, c->level, tv, want);
+}
+
+static int out_ref_proof_ok(Checker *c, const char *name, const Value *tv) {
+  return proof_ok(c, OUT_REF_PROOFS, OUT_REF_PROOF_COUNT, "out-ref-proof", name, tv);
+}
+
+static int owner_proof_ok(Checker *c, const char *name, const Value *tv) {
+  return proof_ok(c, OWNER_PROOFS, OWNER_PROOF_COUNT, "owner-proof", name, tv);
 }
 /* 1 if TV converts with Pfin Node -> Sum Unit Unit (USER ruling Q-S4-5
    (a)): the type of pfinIn at A := Node after the equality and the
@@ -4667,6 +4719,12 @@ static int program_type(Checker *c, const char *name, const Value *tv) {
     return sig_digest_arrows(c, tv, UTXO_LEAF_DOMS, 2u);
   if (out_ref_proof_row(name) != OUT_REF_PROOF_COUNT)
     return out_ref_proof_ok(c, name, tv);
+  if (strcmp(name, "ownerEq") == 0 || strcmp(name, "ownerLe") == 0)
+    return sig_flag_arrows(c, tv, OWNER_DOMS, 2u);
+  if (strcmp(name, "polLeaf") == 0)
+    return sig_digest_arrows(c, tv, POL_LEAF_DOMS, 1u);
+  if (owner_proof_row(name) != OWNER_PROOF_COUNT)
+    return owner_proof_ok(c, name, tv);
   if (strcmp(name, "nodeEq") == 0)
     return sig_bit_arrows(c, tv, NODE_EQ_DOMS, 2u);
   if (strcmp(name, "quorum") == 0)
@@ -4696,6 +4754,9 @@ static const char *const SIG_FIXES[][2] = {
   {"outRefEq", "OutRef -> OutRef -> Flag"},
   {"outRefLe", "OutRef -> OutRef -> Flag"},
   {"utxoLeaf", "OutRef -> Output -> Digest"},
+  {"ownerEq", "Owner -> Owner -> Flag"},
+  {"ownerLe", "Owner -> Owner -> Flag"},
+  {"polLeaf", "Owner -> Digest"},
   {"sigIsSet", "isSet Sig"},
   {"sigOne", "Sig"},
   {"sigMul", "Sig -> Sig -> Sig"},
@@ -4713,7 +4774,9 @@ static const char *fix_slot_text(const Decl *d, const SigRow *row) {
   if (row->kind == SIG_SLOT)
     return "Type 0";
   if (out_ref_proof_row(d->name) != OUT_REF_PROOF_COUNT)
-    return OUT_REF_PROOFS[out_ref_proof_row(d->name)][1];
+    return OUT_REF_PROOFS[out_ref_proof_row(d->name)].type;
+  if (owner_proof_row(d->name) != OWNER_PROOF_COUNT)
+    return OWNER_PROOFS[owner_proof_row(d->name)].type;
   for (i = 0; i < sizeof SIG_FIXES / sizeof SIG_FIXES[0]; i++)
     if (strcmp(SIG_FIXES[i][0], d->name) == 0)
       return SIG_FIXES[i][1];
@@ -4761,7 +4824,11 @@ static int check_sig(Checker *c, const Decl *d, const Value *tv, const Core *bod
     if (strcmp(d->name, "outRefEq") == 0 || strcmp(d->name, "outRefLe") == 0 || strcmp(d->name, "utxoLeaf") == 0)
       return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have its UTxO type: outRefEq : OutRef -> OutRef -> Flag, outRefLe : OutRef -> OutRef -> Flag and utxoLeaf : OutRef -> Output -> Digest (USER rulings Q-S8-5 (a) and Q-S8-6 (a))", d->name);
     if (out_ref_proof_row(d->name) != OUT_REF_PROOF_COUNT)
-      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type %s: the type of its key lemma (kernel/key-eq.lang) with OutRef for Key, outRefEq for keyEq and outRefLe for keyLe, after the program defs OutRef, outRefEq and outRefLe (USER ruling Q-S8-10 (a))", d->name, OUT_REF_PROOFS[out_ref_proof_row(d->name)][1]);
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type %s: the type of its key lemma (kernel/key-eq.lang) with OutRef for Key, outRefEq for keyEq and outRefLe for keyLe, after the program defs OutRef, outRefEq and outRefLe (USER ruling Q-S8-10 (a))", d->name, OUT_REF_PROOFS[out_ref_proof_row(d->name)].type);
+    if (strcmp(d->name, "ownerEq") == 0 || strcmp(d->name, "ownerLe") == 0 || strcmp(d->name, "polLeaf") == 0)
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have its Policy type: ownerEq : Owner -> Owner -> Flag, ownerLe : Owner -> Owner -> Flag and polLeaf : Owner -> Digest (USER ruling Q-S18-2 (a))", d->name);
+    if (owner_proof_row(d->name) != OWNER_PROOF_COUNT)
+      return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type %s: the type of its key lemma (kernel/key-eq.lang) with Owner for Key, ownerEq for keyEq and ownerLe for keyLe, after the program defs Owner, ownerEq and ownerLe (USER ruling Q-S18-2 (a))", d->name, OWNER_PROOFS[owner_proof_row(d->name)].type);
     if (sig_arg_name(d->name))
       return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "%s must have the type of its bagFold argument at Sig, after the earlier bagFold arguments (PLAN section 4, USER rulings Q-S4-4 (a) and Q-S4-6 (a))", d->name);
     return program_type(c, d->name, tv) ? 1 : FAIL_FIX(c, fix_type_span(d), fix_slot_text(d, &SIGNATURE[i]), "REFUSE_SIG", "witnessOk must have the type Body -> Witness -> Sum Unit Unit (PLAN section 4, USER ruling Q-S4-6 (a))");
@@ -4873,7 +4940,7 @@ static int check_def_body(Checker *c, const Decl *d, const Value *tv, const Core
   if (program && tc == NULL)
     return FAIL(c, "OOM", "out of memory");
   law = program ? law_uses(m, trunc, syntax_type) || law_uses(m, trunc, tc) || law_uses(m, trunc, body) : d->is_law;
-  if (law && guest(c) && !law_type(m, c->level, trunc, tv))
+  if (law && program && !law_type(m, c->level, trunc, tv))
     return FAIL(c, "REFUSE_LAW", "%s uses a law-only name (decrypt, observe, an elim, fold or projection of a sealed family) but its type is not a law (a Path or Trunc1 codomain); rule O7", d->name);
   info->name = d->name;
   info->origin = d->origin;
@@ -4885,12 +4952,13 @@ static int check_def_body(Checker *c, const Decl *d, const Value *tv, const Core
   return 1;
 }
 
-/* u6b3 (Q-S8-10 (a)): the O3 rows of the Merkle hash. They are false for
-   the arithmetic storeLeaf and nodeDigest of a use cell, thus each row is
-   an assumption with no body. Only the kernel block o3_source (front.c)
-   gives them; a program axiom keeps REFUSE_AXIOM (rule R2). The O1 row
-   rootInj (u8a1, front.c o1_source) has the same form. */
-static const char *const O3_ROWS[] = {"nodeDigestInj", "storeLeafInj", "nodeNotEmpty", "rootInj"};
+/* u6b3 (Q-S8-10 (a)) and S18 u4 (Q-S18-4 (a)): the O3 rows of the Merkle
+   hash. They are false for the arithmetic storeLeaf, polLeaf and nodeDigest
+   of a use cell, thus each row is an assumption with no body. Only the
+   kernel blocks o3_source and policy_o3_*_source (front.c) give them; a
+   program axiom keeps REFUSE_AXIOM (rule R2). The O1 row rootInj (u8a1,
+   front.c o1_source) has the same form. */
+static const char *const O3_ROWS[] = {"nodeDigestInj", "storeLeafInj", "nodeNotEmpty", "rootInj", "polLeafInj"};
 
 static int o3_row(const char *name) {
   size_t i;

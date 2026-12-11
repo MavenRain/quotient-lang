@@ -1,0 +1,19 @@
+-- An elim out of Policy needs a motive, fourteen constructor cases and a
+-- scrutinee. This elim omits the polDist case, so it gives REFUSE_BAG_NONCOMM
+-- (S18, USER rulings Q-S18-2 (a) and Q-S18-6 (a)).
+def f : Policy Size -> Policy Size :=
+  fun (p : Policy Size) =>
+    elim (fun (t : Policy Size) => Policy Size)
+      (fun (a : Size) => polAtom Size a)
+      (polTop Size)
+      (polBot Size)
+      (fun (l : Policy Size) (ihl : Policy Size) (r : Policy Size) (ihr : Policy Size) => polAnd Size ihl ihr)
+      (fun (l : Policy Size) (ihl : Policy Size) (r : Policy Size) (ihr : Policy Size) => polOr Size ihl ihr)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) (z : Policy Size) (ihz : Policy Size) => fun (i : I) => polAndAssoc Size ihx ihy ihz i)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) => fun (i : I) => polAndComm Size ihx ihy i)
+      (fun (x : Policy Size) (ihx : Policy Size) => fun (i : I) => polAndTop Size ihx i)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) (z : Policy Size) (ihz : Policy Size) => fun (i : I) => polOrAssoc Size ihx ihy ihz i)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) => fun (i : I) => polOrComm Size ihx ihy i)
+      (fun (x : Policy Size) (ihx : Policy Size) => fun (i : I) => polOrBot Size ihx i)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) => fun (i : I) => polAbsorbAnd Size ihx ihy i)
+      (fun (x : Policy Size) (ihx : Policy Size) (y : Policy Size) (ihy : Policy Size) (p0 : Path (Policy Size) x y) (ihp : Path (Policy Size) ihx ihy) (q0 : Path (Policy Size) x y) (ihq : Path (Policy Size) ihx ihy) => fun (i : I) => fun (j : I) => polSquash Size ihx ihy ihp ihq i j) p

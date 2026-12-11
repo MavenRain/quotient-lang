@@ -1,0 +1,16 @@
+-- polAddr requires polLeaf, nodeDigest and emptyDigest (S18 u4). Without
+-- polLeaf, the front end does not splice the policy address block, so
+-- polAddr is NAME_UNKNOWN.
+keyspace Bal : Size -> Key
+def Owner : Type 0 := Size
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans
+def Digest : Type 0 := Nat
+def digestAdd : Nat -> Nat -> Nat := fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)
+def nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)
+def emptyDigest : Digest := 0
+def bad : Digest := polAddr (polAtom Owner sz0)

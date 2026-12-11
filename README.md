@@ -27,6 +27,10 @@ agent.
 
 ## Status
 
+S18: policy normal forms. `Policy` is the free bounded distributive
+lattice on the slot `Owner`. `polNorm` gives the normal form, `polAddr`
+gives its Merkle address, and `polClauseProof` with `polClauseVerify`
+shows one clause of a policy (`polClauseSound`, under O3).
 S17: the ZK circuit IR (T2). `langc circuit` emits step-relation words
 (BN254 and BabyBear), `--witness FILE` emits the witness block and
 `--compose DEF` emits the aggregation record. `halo2print`,
@@ -49,7 +53,7 @@ Two targets exist: the Wasm step modules with their footprints and the
 node `quotientd` (T1; S9, S10 and S10b), and the JSON law report
 `langc report` (T3, S11). The agent items A1, A2 and A4 exist:
 `langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14). The
-next slices are S18 (policy normal forms) and S19 (the close).
+next slice is S19 (the close).
 `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` are kit text until
 S19. `docs/PLAN.md` section 12 gives each slice.
 
@@ -58,6 +62,13 @@ S17 (T2) adds `langc circuit`.
 record of the compose def `DEF`: one line of numeric words whose first
 word is `4`, with the assumption `rootInj`. `examples/compose-steps.lang`
 gives a compose example with three distinct Merkle roots.
+
+S18 adds the policy layer. `examples/policy.lang` shows the `Policy`
+family and `polSat`. `examples/policy-norm.lang` shows `polNorm`.
+`examples/policy-addr.lang` shows `polAddr` and a clause proof:
+`build/langc --kit check examples/policy-addr.lang`. `docs/PLAN.md`
+section 4 gives the privacy cost of a flat reveal and of a clause
+proof.
 
 ## Files
 

@@ -1,0 +1,4 @@
+-- polLeaf must have the type Owner -> Digest (USER ruling Q-S18-2 (a)).
+def Owner : Type 0 := Nat
+def Digest : Type 0 := Nat
+def polLeaf : Owner -> Flag := fun (a : Owner) => natLe a a

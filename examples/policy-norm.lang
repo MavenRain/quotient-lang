@@ -1,0 +1,83 @@
+-- The spending policy normalizer (quotient-lang S18 u3, USER rulings
+-- Q-S18-2 (a), Q-S18-3 (a), Q-S18-5 (a) and Q-S18-6 (a)). Owner is Size
+-- with sizeEq, sizeLe and the four order proofs. The kernel adds the
+-- antichain normalizer polNorm through polFold, polEq, polReadback,
+-- polNormSection, SpendPolicy and the Wasm-lowerable PolicyExpr helpers.
+keyspace Bal : Size -> Key
+def Owner : Type 0 := Size
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeEq a b
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => sizeLe a b
+def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound
+def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl
+def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip
+def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans
+def oA : Owner := sz0
+def oB : Owner := szS sz0
+def oC : Owner := szS (szS sz0)
+def pA : SpendPolicy := polAtom Owner oA
+def pB : SpendPolicy := polAtom Owner oB
+def pC : SpendPolicy := polAtom Owner oC
+def pAbsorb : SpendPolicy := polAnd Owner pA (polOr Owner pA pB)
+def pDistL : SpendPolicy := polAnd Owner pA (polOr Owner pB pC)
+def pDistR : SpendPolicy := polOr Owner (polAnd Owner pA pB) (polAnd Owner pA pC)
+def pComm : SpendPolicy := polAnd Owner (polOr Owner pC pB) pA
+def pAssocL : SpendPolicy := polAnd Owner (polAnd Owner pA pB) pC
+def pAssocR : SpendPolicy := polAnd Owner pA (polAnd Owner pB pC)
+def normAbsorb : List (List Owner) := polNorm pAbsorb
+def normDistL : List (List Owner) := polNorm pDistL
+def normDistR : List (List Owner) := polNorm pDistR
+def normComm : List (List Owner) := polNorm pComm
+def normAssocL : List (List Owner) := polNorm pAssocL
+def normAssocR : List (List Owner) := polNorm pAssocR
+def normTop : List (List Owner) := polNorm (polTop Owner)
+def normBot : List (List Owner) := polNorm (polBot Owner)
+def normReadback : List (List Owner) := polNorm (polReadback normDistL)
+def eqDist : Flag := polEq pDistL pDistR
+def eqComm : Flag := polEq pDistL pComm
+def eqDiff : Flag := polEq pA pB
+def normAbsorbRefl : Path (List (List Owner)) normAbsorb (cons (cons oA nil) nil) := refl
+def normDistRefl : Path (List (List Owner)) normDistL (cons (cons oA (cons oB nil)) (cons (cons oA (cons oC nil)) nil)) := refl
+def normDistEqRefl : Path (List (List Owner)) normDistL normDistR := refl
+def normCommEqRefl : Path (List (List Owner)) normDistL normComm := refl
+def normAssocEqRefl : Path (List (List Owner)) normAssocL normAssocR := refl
+def normTopRefl : Path (List (List Owner)) normTop (cons nil nil) := refl
+def normBotRefl : Path (List (List Owner)) normBot nil := refl
+def normReadbackRefl : Path (List (List Owner)) normReadback normDistL := refl
+def eqDistRefl : Path Flag eqDist flagYes := refl
+def eqCommRefl : Path Flag eqComm flagYes := refl
+def eqDiffRefl : Path Flag eqDiff flagNo := refl
+def polNormDistPath : Path (List (List Owner)) (polNorm pDistL) (polNorm pDistR) := fun (i : I) => polNorm (polDist Owner pA pB pC i)
+def polNormSectionSample : Path (List (List Owner)) (polNorm (polReadback normDistL)) normDistL := polNormSection normDistL refl
+def polNormSectionNil : Path (List (List Owner)) (polNorm (polReadback nil)) nil := polNormSection nil refl
+def eA : PolicyExpr := peAtom oA
+def eB : PolicyExpr := peAtom oB
+def eC : PolicyExpr := peAtom oC
+def eAbsorb : PolicyExpr := peAnd eA (peOr eA eB)
+def eDistL : PolicyExpr := peAnd eA (peOr eB eC)
+def eDistR : PolicyExpr := peOr (peAnd eA eB) (peAnd eA eC)
+def eComm : PolicyExpr := peAnd (peOr eC eB) eA
+def peNormAbsorb : List (List Owner) := peNorm eAbsorb
+def peNormDistL : List (List Owner) := peNorm eDistL
+def peNormDistR : List (List Owner) := peNorm eDistR
+def peNormComm : List (List Owner) := peNorm eComm
+def peNormTopVal : List (List Owner) := peNorm peTop
+def peNormBotVal : List (List Owner) := peNorm peBot
+def peEqDist : Flag := peEq eDistL eDistR
+def peEqComm : Flag := peEq eDistL eComm
+def peEqDiff : Flag := peEq eA eB
+def peSatA : Owner -> Flag := fun (o : Owner) => ownerEq o oA
+def peSatAC : Owner -> Flag := fun (o : Owner) => flagOr (ownerEq o oA) (ownerEq o oC)
+def peSatDistA : Flag := peSat peSatA eDistL
+def peSatDistAC : Flag := peSat peSatAC eDistL
+def peNormAbsorbRefl : Path (List (List Owner)) peNormAbsorb (cons (cons oA nil) nil) := refl
+def peNormDistRefl : Path (List (List Owner)) peNormDistL (cons (cons oA (cons oB nil)) (cons (cons oA (cons oC nil)) nil)) := refl
+def peNormDistEqRefl : Path (List (List Owner)) peNormDistL peNormDistR := refl
+def peNormCommEqRefl : Path (List (List Owner)) peNormDistL peNormComm := refl
+def peNormTopRefl : Path (List (List Owner)) peNormTopVal (cons nil nil) := refl
+def peNormBotRefl : Path (List (List Owner)) peNormBotVal nil := refl
+def peEqDistRefl : Path Flag peEqDist flagYes := refl
+def peEqCommRefl : Path Flag peEqComm flagYes := refl
+def peEqDiffRefl : Path Flag peEqDiff flagNo := refl
+def peSatDistARefl : Path Flag peSatDistA flagNo := refl
+def peSatDistACRefl : Path Flag peSatDistAC flagYes := refl
+def peNormAgreeSample : Path (List (List Owner)) (peNorm eDistL) (polNorm (peToPol eDistL)) := peNormAgree eDistL

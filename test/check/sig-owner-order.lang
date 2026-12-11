@@ -1,0 +1,6 @@
+-- ownerLeTrans comes before def ownerLe, thus its type cannot name ownerLe (USER ruling Q-S18-2 (a)).
+keyspace Bal : Nat -> Key
+def Owner : Type 0 := Nat
+def ownerEq : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natEq a b
+def ownerLeTrans : (a : Nat) -> (b : Nat) -> (c : Nat) -> Path Flag (natLe a b) flagYes -> Path Flag (natLe b c) flagYes -> Path Flag (natLe a c) flagYes := natLeTrans
+def ownerLe : Owner -> Owner -> Flag := fun (a : Owner) (b : Owner) => natLe a b

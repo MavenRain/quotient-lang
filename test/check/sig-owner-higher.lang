@@ -1,0 +1,3 @@
+-- The Owner slot must be first-order data (USER ruling Q-S18-2 (a)): Policy
+-- Owner uses Owner as first-order data, and a function type is not first-order.
+def Owner : Type 0 := Size -> Size
