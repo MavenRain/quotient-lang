@@ -107,5 +107,7 @@ int diag_fail_at(Diag *diag, Span span, const char *code, const char *def, const
 }
 
 void diag_print(const Diag *diag, FILE *out) {
-  fprintf(out, "langc: %s: %s: %s\n", diag->code, diag->def, diag->msg);
+  const char *code = diag->code != NULL ? diag->code : "INTERNAL";
+  const char *def = diag->def[0] != '\0' ? diag->def : "-";
+  fprintf(out, "langc: %s: %s: %s\n", code, def, diag->msg);
 }

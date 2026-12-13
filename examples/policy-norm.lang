@@ -81,3 +81,26 @@ def peEqDiffRefl : Path Flag peEqDiff flagNo := refl
 def peSatDistARefl : Path Flag peSatDistA flagNo := refl
 def peSatDistACRefl : Path Flag peSatDistAC flagYes := refl
 def peNormAgreeSample : Path (List (List Owner)) (peNorm eDistL) (polNorm (peToPol eDistL)) := peNormAgree eDistL
+-- 3-factor 8-clause policy normal forms under the 1 GiB arena (S19 u3, K10,
+-- USER ruling Q-S19-6 (a)): nfrMk, nfrMeet and nfrJoin defer nfMinIdem behind
+-- a path lambda. The three refl rows cover nfrMeet (3-factor policy in both
+-- nestings), nfrJoin (8-clause readback chain) and nfrMk (8-clause literal).
+def oD : Owner := szS (szS (szS sz0))
+def oE : Owner := szS (szS (szS (szS sz0)))
+def oF : Owner := szS (szS (szS (szS (szS sz0))))
+def pD : SpendPolicy := polAtom Owner oD
+def pE : SpendPolicy := polAtom Owner oE
+def pF : SpendPolicy := polAtom Owner oF
+def p3FactorL : SpendPolicy := polAnd Owner (polAnd Owner (polOr Owner pA pB) (polOr Owner pC pD)) (polOr Owner pE pF)
+def p3FactorR : SpendPolicy := polAnd Owner (polOr Owner pA pB) (polAnd Owner (polOr Owner pC pD) (polOr Owner pE pF))
+def lit3Factor : List (List Owner) := cons (cons oA (cons oC (cons oE nil))) (cons (cons oA (cons oC (cons oF nil))) (cons (cons oA (cons oD (cons oE nil))) (cons (cons oA (cons oD (cons oF nil))) (cons (cons oB (cons oC (cons oE nil))) (cons (cons oB (cons oC (cons oF nil))) (cons (cons oB (cons oD (cons oE nil))) (cons (cons oB (cons oD (cons oF nil))) nil)))))))
+def norm3FactorL : List (List Owner) := polNorm p3FactorL
+def norm3FactorR : List (List Owner) := polNorm p3FactorR
+def norm3FactorLRefl : Path (List (List Owner)) norm3FactorL lit3Factor := refl
+def norm3FactorEqRefl : Path (List (List Owner)) norm3FactorL norm3FactorR := refl
+def eq3Factor : Flag := polEq p3FactorL p3FactorR
+def eq3FactorRefl : Path Flag eq3Factor flagYes := refl
+def normReadback3Factor : List (List Owner) := polNorm (polReadback lit3Factor)
+def normReadback3FactorRefl : Path (List (List Owner)) normReadback3Factor lit3Factor := refl
+def normNfrMk8 : List (List Owner) := witness (nfrMk lit3Factor)
+def normNfrMk8Refl : Path (List (List Owner)) normNfrMk8 lit3Factor := refl

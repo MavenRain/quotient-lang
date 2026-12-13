@@ -64,10 +64,21 @@ def hasSelMissRefl : Path Flag hasSelMiss flagNo := refl
 def soundSel : (c : List Owner) -> (pr : Prod (List Digest) Digest) -> Path Digest (polClauseVerify c pr) addrSel -> Path Flag (nfHas normSel c) flagYes :=
   fun (c : List Owner) (pr : Prod (List Digest) Digest) => polClauseSound pSel c pr
 def soundSelAt2 : Path Flag (nfHas normSel cSel2) flagYes := polClauseSound pSel cSel2 prSel2 verifySel2Refl
--- 5. Privacy cost: q = (a or b) and (c or d) has 4 DNF clauses of 2 owners
--- (8 owners in a flat reveal; the 3-factor 8-clause policy hit the 1 GiB
--- arena when normalizing through NFr, so we use the 2-factor 4-clause policy
--- of design section 5). With a selective reveal, what stays visible is the
+-- 5. Satisfaction corollary: a verified clause whose owners satisfy sat makes
+-- polSat true on peToPol e (law-only under rule O7; peClauseSat is O3-free).
+def eSel : PolicyExpr := peOr (peAnd (peAtom oA) (peAtom oB)) (peAtom oC)
+def satSel : Owner -> Sum Unit Unit := fun (o : Owner) => pFlagToBit (ownerEq o oC)
+def satSelA : Owner -> Sum Unit Unit := fun (o : Owner) => pFlagToBit (ownerEq o oA)
+def clauseSatSel2Refl : Path (Sum Unit Unit) (clauseSat satSel cSel2) btrue := refl
+def clauseSatSel1Refl : Path (Sum Unit Unit) (clauseSat satSel cSel1) bfalse := refl
+def clauseSatSel1ARefl : Path (Sum Unit Unit) (clauseSat satSelA cSel1) bfalse := refl
+def satSelAt2 : Path (Sum Unit Unit) (polSat Owner satSel pSel) btrue := polClauseSat satSel eSel cSel2 prSel2 verifySel2Refl refl
+def satSelEval : Sum Unit Unit := polSat Owner satSel pSel
+def peSatSelAt2 : Path Flag (peSat (fun (o : Owner) => ownerEq o oC) eSel) flagYes := peClauseSat (fun (o : Owner) => ownerEq o oC) eSel cSel2 refl refl
+-- 6. Privacy cost: q = (a or b) and (c or d) has 4 DNF clauses of 2 owners
+-- (8 owners in a flat reveal; we use the 2-factor 4-clause policy of design
+-- section 5 here; examples/policy-norm.lang checks the 3-factor 8-clause
+-- policy). With a selective reveal, what stays visible is the
 -- owners of the spent clause, the branch position (the length of the digest
 -- list) and a lower bound on the clause count. The DNF can grow
 -- exponentially, which is the cost of the flat reveal and of the

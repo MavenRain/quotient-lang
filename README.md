@@ -16,6 +16,8 @@ program that compiles can trap: an abort is the value `nothing`.
 | A mempool merge: a mempool is a finite set of authorized transactions, thus a merge does not use the order of the two pools (G3) | yes | |
 | A BLS quorum: `agg` joins a bag of signatures. A bag has no order, thus `agg` needs a commutative operation, and the checker gives `REFUSE_BAG_NONCOMM` without that law (G4) | yes | |
 | A rollup of `Valid` claims: a claim changes a store with the Merkle root `r` into a store with the Merkle root `r2`, and `compose` joins two claims (G5) | yes | |
+| A spending policy: `Policy` is the free bounded distributive lattice on `Owner`, `polNorm` gives the canonical antichain DNF, and `polAddr` with `polClauseProof` proves one clause under `O3` (`examples/policy.lang`, `examples/policy-norm.lang`, `examples/policy-addr.lang`) | yes | |
+| A ZK step-circuit words stream or aggregation record: `langc circuit` emits step-relation words for BN254 or BabyBear (for `halo2print`, `plonky3print` and `llzkprint`) or a `Valid` aggregation record under `rootInj` (`test/circuit/step-default.lang`, `examples/compose-steps.lang`) | yes | |
 | An EVM contract | no | Solidity or a different EVM language (quotient-lang has no EVM target) |
 | A consensus protocol: leader election or fork choice | no | a protocol model (for example TLA+) and node code in a general-purpose language (quotient-lang states agreement as a fact about histories, not as a protocol) |
 | A general application, a web service or a script | no | a general-purpose language, for example Rust or Python |
@@ -27,6 +29,11 @@ agent.
 
 ## Status
 
+S19 closes the plan. The MCP server gives four tools (`check`, `fmt`,
+`report` and `circuit`). The policy with 3 factors and 8 clauses fits
+in the 1 GiB arena. For a revealed clause, `polClauseSat` proves policy
+satisfaction under O3. See `SPEC.md` section 9 and `docs/STATUS.md`
+for open items.
 S18: policy normal forms. `Policy` is the free bounded distributive
 lattice on the slot `Owner`. `polNorm` gives the normal form, `polAddr`
 gives its Merkle address, and `polClauseProof` with `polClauseVerify`
@@ -49,13 +56,12 @@ the transaction layer (`Body`, `Witness`, `AuthTx`, `Mempool`, `Sig`,
 `agg`, `QC`; S4), the footprint checker with `State`, `Eff`, `step` and
 `Ind` (S5), `Trace` and `Blockchain` (S6), `Ledger` with `apply` and
 `query` (S7), and `FinMap`, `root`, `UTxO`, `Valid` and `compose` (S8).
-Two targets exist: the Wasm step modules with their footprints and the
-node `quotientd` (T1; S9, S10 and S10b), and the JSON law report
-`langc report` (T3, S11). The agent items A1, A2 and A4 exist:
-`langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14). The
-next slice is S19 (the close).
-`SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` are kit text until
-S19. `docs/PLAN.md` section 12 gives each slice.
+The three targets are the Wasm step modules with their footprints and
+the node `quotientd` (T1, S9 to S10b), the ZK circuit IR (T2, S17) and
+the JSON law report `langc report` (T3, S11). Agent commands include
+`langc fmt` (S12), `langc check --json` (S13) and `langc mcp` (S14).
+See `docs/PLAN.md` section 12 for each slice and `docs/VALIDATION.md`
+for the gate results.
 
 S17 (T2) adds `langc circuit`.
 `build/langc --kit circuit PROG --compose DEF` writes the aggregation
@@ -80,22 +86,27 @@ proof.
 - `AGENTS.md`: how an agent works in this repo.
 - `skills/quotient-lang/SKILL.md`: the skill for an agent. Its examples G1
   to G5 are the files of `examples/skill/`.
-- `SPEC.md`: the specification (kit text until the close slice S19).
+- `SPEC.md`: the specification.
 - `src/`: `langc` (C99, TinyCC): the front end `src/front/`, the Wasm
-  writer `src/wasm.c` and the MCP server `src/mcp.c`.
+  writer `src/wasm.c`, the circuit IR and field code (`src/circuit.c`,
+  `src/fr.c`), the circuit printers (`src/halo2.c`, `src/plonky3.c`,
+  `src/llzk.c`) and the MCP server `src/mcp.c`.
 - `node/`: `quotientd`, the node, with its Wasm engine, SHA-256 and
   BLS12-381.
 - `domain/domain.lang`: the domain. `examples/`: the example programs.
   `examples/demo/`: the demos E1 to E6.
-- `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`) and
-  their rows. `test/skill/` holds the negative SKILL.md fixtures.
-  `test/baseline/` holds G1 to G5 in Python and in Rust (the crate
-  `test/baseline/rust/`). `test/tokcount.c` is the token tool.
+- `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`,
+  `test/halo2-reader.c`, `test/plonky3-reader.c`) and their rows.
+  `test/circuit/`, `test/halo2/`, `test/plonky3/` and `test/llzk/` hold
+  the T2 circuit and printer fixtures. `test/skill/` holds the negative
+  SKILL.md fixtures. `test/baseline/` holds G1 to G5 in Python and in
+  Rust (the crate `test/baseline/rust/`). `test/tokcount.c` is the token
+  tool.
 - `formers/FORMERS.md`: the type formers. `formers/tcc-wasm.md` gives their
   status on the tcc-wasm host.
 - `probe/CAPABILITY.md`: the host probe.
 - `docs/STATUS.md` and `docs/VALIDATION.md`: the status and the gate
-  results (kit text until S19).
+  results.
 - `docs/host/README.md`: how to build and test the host kit, and the CLI.
   `docs/CHECK-JSON.md`, `docs/MCP.md` and `docs/REPORT-JSON.md`: the JSON
   line, the MCP server and the law report.
@@ -108,8 +119,16 @@ proof.
 make -j 2 check
 ```
 
-Two extra targets check the token baseline (neither is in `make check`):
+Four extra targets sit outside `make check`:
 
+- `make halo2-check`: print the 4 BN254 Halo2 crates from `langc circuit`
+  via `build/halo2print` and run `cargo test --offline --locked` against
+  `test/halo2/Cargo.lock` (`halo2-check: 4 accepted, 8 rejected`; needs
+  offline Cargo cache).
+- `make plonky3-check`: print the 2 BabyBear Plonky3 crates from
+  `langc circuit` via `build/plonky3print` and run
+  `cargo test --offline --locked` against `test/plonky3/Cargo.lock`
+  (`plonky3-check: 2 accepted, 4 rejected`; needs offline Cargo cache).
 - `make baseline`: build the Rust crate in `test/baseline/rust/`, run the
   15 `langc eval` rows and the 10 baseline programs, and compare each
   output byte for byte (`token outputs: 10 of 10`; no key and no network).

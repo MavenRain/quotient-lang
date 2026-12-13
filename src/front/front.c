@@ -3038,6 +3038,7 @@ static const char *const POLICY_ADDR_AFTER[] = {"polNorm", "nodeDigest", "emptyD
 static const char *const POLICY_O3_NODE_AFTER[] = {"nodeDigest", "emptyDigest"};
 static const char *const POLICY_O3_LEAF_AFTER[] = {"polLeaf"};
 static const char *const POLICY_SOUND_AFTER[] = {"polAddr", "nodeDigestInj", "nodeNotEmpty", "polLeafInj"};
+static const char *const POLICY_SAT_AFTER[] = {"polClauseSound", "peClauseSat"};
 
 static int has_defs(const DeclList *out, size_t first, const char *const *names, size_t count) {
   size_t i;
@@ -3634,12 +3635,12 @@ static const char policy_norm_source[] =
   "  fun (x : NFr) (y : NFr) (p : Path NFr x y) (q : Path NFr x y) (s : Path (Path NF (witness x) (witness y)) (fun (k : I) => witness (p @ k)) (fun (k : I) => witness (q @ k))) =>\n"
   "    fun (i : I) => fun (j : I) => pack ((s @ i) @ j) ((pPropSquare NF (fun (a : NF) => Path NF (nfMin a) a) (fun (a : NF) => nfIsSet (nfMin a) a) (witness x) (witness y) (fun (k : I) => witness (p @ k)) (fun (k : I) => witness (q @ k)) s (payload x) (payload y) (fun (k : I) => payload (p @ k)) (fun (k : I) => payload (q @ k)) @ i) @ j)\n"
   "def nfrIsSet : isSet NFr := fun (x : NFr) (y : NFr) (p : Path NFr x y) (q : Path NFr x y) => nfrSquare x y p q (nfIsSet (witness x) (witness y) (fun (k : I) => witness (p @ k)) (fun (k : I) => witness (q @ k)))\n"
-  "def nfrMk : NF -> NFr := fun (a : NF) => pack (nfMin a) (nfMinIdem a)\n"
+  "def nfrMk : NF -> NFr := fun (a : NF) => pack (nfMin a) (fun (i : I) => nfMinIdem a @ i)\n"
   "def nfrTop : NFr := pack nfTop refl\n"
   "def nfrBot : NFr := pack nfBot refl\n"
   "def nfrAtom : Owner -> NFr := fun (o : Owner) => pack (cons (cons o nil) nil) refl\n"
-  "def nfrMeet : NFr -> NFr -> NFr := fun (x : NFr) (y : NFr) => pack (nfMeet (witness x) (witness y)) (nfMinIdem (cross (witness x) (witness y)))\n"
-  "def nfrJoin : NFr -> NFr -> NFr := fun (x : NFr) (y : NFr) => pack (nfJoin (witness x) (witness y)) (nfMinIdem (pAppend Clause (witness x) (witness y)))\n"
+  "def nfrMeet : NFr -> NFr -> NFr := fun (x : NFr) (y : NFr) => pack (nfMeet (witness x) (witness y)) (fun (i : I) => nfMinIdem (cross (witness x) (witness y)) @ i)\n"
+  "def nfrJoin : NFr -> NFr -> NFr := fun (x : NFr) (y : NFr) => pack (nfJoin (witness x) (witness y)) (fun (i : I) => nfMinIdem (pAppend Clause (witness x) (witness y)) @ i)\n"
   "def nfrExt : (x : NFr) -> (y : NFr) -> ((c : Clause) -> Path Flag (hasSub (witness x) c) (hasSub (witness y) c)) -> Path NFr x y :=\n"
   "  fun (x : NFr) (y : NFr) (h : (c : Clause) -> Path Flag (hasSub (witness x) c) (hasSub (witness y) c)) => nfrPath x y (antichainExt (witness x) (witness y) (payload x) (payload y) h)\n"
   "def hasSubMeet : (a : NF) -> (b : NF) -> (c : Clause) -> Path Flag (hasSub (nfMeet a b) c) (flagAnd (hasSub a c) (hasSub b c)) :=\n"
@@ -3761,7 +3762,82 @@ static const char policy_expr_source[] =
   "          (pJoin (polFold Owner M sM top bot meet join mAssoc mComm mTop jAssoc jComm jBot abAnd dist atom (peToPol l)) (polFold Owner M sM top bot meet join mAssoc mComm mTop jAssoc jComm jBot abAnd dist atom (peToPol r))))\n"
   "      e\n"
   "def peNormAgree : (e : PolicyExpr) -> Path (List (List Owner)) (peNorm e) (polNorm (peToPol e)) :=\n"
-  "  peNormAgreeGen NFr nfrIsSet nfrTop nfrBot nfrMeet nfrJoin nfrMAssoc nfrMComm nfrMTop nfrJAssoc nfrJComm nfrJBot nfrAbAnd nfrDist nfrAtom witness (fun (o : Owner) => refl) refl refl (fun (x : NFr) (y : NFr) => refl) (fun (x : NFr) (y : NFr) => refl)\n";
+  "  peNormAgreeGen NFr nfrIsSet nfrTop nfrBot nfrMeet nfrJoin nfrMAssoc nfrMComm nfrMTop nfrJAssoc nfrJComm nfrJBot nfrAbAnd nfrDist nfrAtom witness (fun (o : Owner) => refl) refl refl (fun (x : NFr) (y : NFr) => refl) (fun (x : NFr) (y : NFr) => refl)\n"
+  "def pPathSym : (A : Type 0) -> (x : A) -> (y : A) -> Path A x y -> Path A y x := fun (A : Type 0) (x : A) (y : A) (p : Path A x y) => fun (i : I) => p @ (~i)\n"
+  "def pPathAp : (A : Type 0) -> (B : Type 0) -> (f : A -> B) -> (x : A) -> (y : A) -> Path A x y -> Path B (f x) (f y) := fun (A : Type 0) (B : Type 0) (f : A -> B) (x : A) (y : A) (p : Path A x y) => fun (i : I) => f (p @ i)\n"
+  "def pBitToFlag : Sum Unit Unit -> Flag := fun (b : Sum Unit Unit) => elim (fun (s : Sum Unit Unit) => Flag) (fun (u : Unit) => flagNo) (fun (u : Unit) => flagYes) b\n"
+  "def pFlagToBit : Flag -> Sum Unit Unit := fun (f : Flag) => elim (fun (t : Flag) => Sum Unit Unit) btrue bfalse f\n"
+  "def pFlagToBitBit : (b : Sum Unit Unit) -> Path (Sum Unit Unit) (pFlagToBit (pBitToFlag b)) b := fun (b : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path (Sum Unit Unit) (pFlagToBit (pBitToFlag s)) s) refl refl b\n"
+  "def pFlagToBitAnd : (a : Flag) -> (b : Flag) -> Path (Sum Unit Unit) (bitAnd (pFlagToBit a) (pFlagToBit b)) (pFlagToBit (flagAnd a b)) := fun (a : Flag) (b : Flag) => elim (fun (t : Flag) => Path (Sum Unit Unit) (bitAnd (pFlagToBit t) (pFlagToBit b)) (pFlagToBit (flagAnd t b))) refl refl a\n"
+  "def pFlagToBitOr : (a : Flag) -> (b : Flag) -> Path (Sum Unit Unit) (or (pFlagToBit a) (pFlagToBit b)) (pFlagToBit (flagOr a b)) := fun (a : Flag) (b : Flag) => elim (fun (t : Flag) => Path (Sum Unit Unit) (or (pFlagToBit t) (pFlagToBit b)) (pFlagToBit (flagOr t b))) refl refl a\n"
+  "def pBitToFlagAnd : (a : Sum Unit Unit) -> (b : Sum Unit Unit) -> Path Flag (pBitToFlag (bitAnd a b)) (flagAnd (pBitToFlag a) (pBitToFlag b)) := fun (a : Sum Unit Unit) (b : Sum Unit Unit) => bitInd (fun (s : Sum Unit Unit) => Path Flag (pBitToFlag (bitAnd s b)) (flagAnd (pBitToFlag s) (pBitToFlag b))) refl refl a\n"
+  "def clauseSat : (Owner -> Sum Unit Unit) -> Clause -> Sum Unit Unit := fun (sat : Owner -> Sum Unit Unit) (c : Clause) => fold (fun (o : Owner) (r : Sum Unit Unit) => bitAnd (sat o) r) btrue c\n"
+  "def clauseSatFlag : (sat : Owner -> Sum Unit Unit) -> (c : Clause) -> Path Flag (pBitToFlag (clauseSat sat c)) (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) c) :=\n"
+  "  fun (sat : Owner -> Sum Unit Unit) (c : Clause) =>\n"
+  "    elim (fun (l : Clause) => Path Flag (pBitToFlag (clauseSat sat l)) (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) l))\n"
+  "      refl\n"
+  "      (fun (h : Owner) (t : Clause) (ih : Path Flag (pBitToFlag (clauseSat sat t)) (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) t)) =>\n"
+  "        trans Flag (pBitToFlag (bitAnd (sat h) (clauseSat sat t))) (flagAnd (pBitToFlag (sat h)) (pBitToFlag (clauseSat sat t))) (flagAnd (pBitToFlag (sat h)) (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) t))\n"
+  "          (pBitToFlagAnd (sat h) (clauseSat sat t))\n"
+  "          (fun (i : I) => flagAnd (pBitToFlag (sat h)) (ih @ i)))\n"
+  "      c\n"
+  "def polSatExpr : (sat : Owner -> Sum Unit Unit) -> (e : PolicyExpr) -> Path (Sum Unit Unit) (polSat Owner sat (peToPol e)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) e)) :=\n"
+  "  fun (sat : Owner -> Sum Unit Unit) (e : PolicyExpr) =>\n"
+  "    elim (fun (z : PolicyExpr) => Path (Sum Unit Unit) (polSat Owner sat (peToPol z)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) z)))\n"
+  "      (fun (o : Owner) => fun (i : I) => pFlagToBitBit (sat o) @ (~i))\n"
+  "      refl\n"
+  "      refl\n"
+  "      (fun (l : PolicyExpr) (ihl : Path (Sum Unit Unit) (polSat Owner sat (peToPol l)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) l))) (r : PolicyExpr) (ihr : Path (Sum Unit Unit) (polSat Owner sat (peToPol r)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) r))) =>\n"
+  "        trans (Sum Unit Unit) (bitAnd (polSat Owner sat (peToPol l)) (polSat Owner sat (peToPol r))) (bitAnd (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) l)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) r))) (pFlagToBit (flagAnd (peSat (fun (o : Owner) => pBitToFlag (sat o)) l) (peSat (fun (o : Owner) => pBitToFlag (sat o)) r)))\n"
+  "          (fun (i : I) => bitAnd (ihl @ i) (ihr @ i))\n"
+  "          (pFlagToBitAnd (peSat (fun (o : Owner) => pBitToFlag (sat o)) l) (peSat (fun (o : Owner) => pBitToFlag (sat o)) r)))\n"
+  "      (fun (l : PolicyExpr) (ihl : Path (Sum Unit Unit) (polSat Owner sat (peToPol l)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) l))) (r : PolicyExpr) (ihr : Path (Sum Unit Unit) (polSat Owner sat (peToPol r)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) r))) =>\n"
+  "        trans (Sum Unit Unit) (or (polSat Owner sat (peToPol l)) (polSat Owner sat (peToPol r))) (or (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) l)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) r))) (pFlagToBit (flagOr (peSat (fun (o : Owner) => pBitToFlag (sat o)) l) (peSat (fun (o : Owner) => pBitToFlag (sat o)) r)))\n"
+  "          (fun (i : I) => or (ihl @ i) (ihr @ i))\n"
+  "          (pFlagToBitOr (peSat (fun (o : Owner) => pBitToFlag (sat o)) l) (peSat (fun (o : Owner) => pBitToFlag (sat o)) r)))\n"
+  "      e\n"
+  "def pFlagOrElim : (X : Type 0) -> (a : Flag) -> (b : Flag) -> Path Flag (flagOr a b) flagYes -> (Path Flag a flagYes -> X) -> (Path Flag b flagYes -> X) -> X :=\n"
+  "  fun (X : Type 0) (a : Flag) (b : Flag) =>\n"
+  "    elim (fun (t : Flag) => Path Flag (flagOr t b) flagYes -> (Path Flag t flagYes -> X) -> (Path Flag b flagYes -> X) -> X)\n"
+  "      (fun (h : Path Flag flagYes flagYes) (ka : Path Flag flagYes flagYes -> X) (kb : Path Flag b flagYes -> X) => ka refl)\n"
+  "      (fun (h : Path Flag b flagYes) (ka : Path Flag flagNo flagYes -> X) (kb : Path Flag b flagYes -> X) => kb h)\n"
+  "      a\n"
+  "def peSatMono : (s : Owner -> Flag) -> (t : Owner -> Flag) -> ((o : Owner) -> Path Flag (s o) flagYes -> Path Flag (t o) flagYes) -> (e : PolicyExpr) -> Path Flag (peSat s e) flagYes -> Path Flag (peSat t e) flagYes :=\n"
+  "  fun (s : Owner -> Flag) (t : Owner -> Flag) (h : (o : Owner) -> Path Flag (s o) flagYes -> Path Flag (t o) flagYes) (e : PolicyExpr) =>\n"
+  "    elim (fun (z : PolicyExpr) => Path Flag (peSat s z) flagYes -> Path Flag (peSat t z) flagYes)\n"
+  "      (fun (o : Owner) => h o)\n"
+  "      (fun (pf : Path Flag flagYes flagYes) => refl)\n"
+  "      (fun (pf : Path Flag flagNo flagYes) => pf)\n"
+  "      (fun (l : PolicyExpr) (ihl : Path Flag (peSat s l) flagYes -> Path Flag (peSat t l) flagYes) (r : PolicyExpr) (ihr : Path Flag (peSat s r) flagYes -> Path Flag (peSat t r) flagYes) (pf : Path Flag (flagAnd (peSat s l) (peSat s r)) flagYes) =>\n"
+  "        pFlagAndI (peSat t l) (peSat t r) (ihl (pFlagAndL (peSat s l) (peSat s r) pf)) (ihr (pFlagAndR (peSat s l) (peSat s r) pf)))\n"
+  "      (fun (l : PolicyExpr) (ihl : Path Flag (peSat s l) flagYes -> Path Flag (peSat t l) flagYes) (r : PolicyExpr) (ihr : Path Flag (peSat s r) flagYes -> Path Flag (peSat t r) flagYes) (pf : Path Flag (flagOr (peSat s l) (peSat s r)) flagYes) =>\n"
+  "        pFlagOrElim (Path Flag (flagOr (peSat t l) (peSat t r)) flagYes) (peSat s l) (peSat s r) pf\n"
+  "          (fun (ha : Path Flag (peSat s l) flagYes) => pFlagOrL (peSat t l) (peSat t r) (ihl ha))\n"
+  "          (fun (hb : Path Flag (peSat s r) flagYes) => pFlagOrR (peSat t l) (peSat t r) (ihr hb)))\n"
+  "      e\n"
+  "def peHasSubSat : (e : PolicyExpr) -> (d : Clause) -> Path Flag (hasSub (peNorm e) d) (peSat (fun (o : Owner) => cMem o d) e) :=\n"
+  "  fun (e : PolicyExpr) (d : Clause) =>\n"
+  "    elim (fun (z : PolicyExpr) => Path Flag (hasSub (peNorm z) d) (peSat (fun (o : Owner) => cMem o d) z))\n"
+  "      (fun (o : Owner) => hasSubAtom o d)\n"
+  "      refl\n"
+  "      refl\n"
+  "      (fun (l : PolicyExpr) (ihl : Path Flag (hasSub (peNorm l) d) (peSat (fun (o : Owner) => cMem o d) l)) (r : PolicyExpr) (ihr : Path Flag (hasSub (peNorm r) d) (peSat (fun (o : Owner) => cMem o d) r)) =>\n"
+  "        trans Flag (hasSub (nfMeet (peNorm l) (peNorm r)) d) (flagAnd (hasSub (peNorm l) d) (hasSub (peNorm r) d)) (flagAnd (peSat (fun (o : Owner) => cMem o d) l) (peSat (fun (o : Owner) => cMem o d) r))\n"
+  "          (hasSubMeet (peNorm l) (peNorm r) d)\n"
+  "          (fun (i : I) => flagAnd (ihl @ i) (ihr @ i)))\n"
+  "      (fun (l : PolicyExpr) (ihl : Path Flag (hasSub (peNorm l) d) (peSat (fun (o : Owner) => cMem o d) l)) (r : PolicyExpr) (ihr : Path Flag (hasSub (peNorm r) d) (peSat (fun (o : Owner) => cMem o d) r)) =>\n"
+  "        trans Flag (hasSub (nfJoin (peNorm l) (peNorm r)) d) (flagOr (hasSub (peNorm l) d) (hasSub (peNorm r) d)) (flagOr (peSat (fun (o : Owner) => cMem o d) l) (peSat (fun (o : Owner) => cMem o d) r))\n"
+  "          (hasSubJoin (peNorm l) (peNorm r) d)\n"
+  "          (fun (i : I) => flagOr (ihl @ i) (ihr @ i)))\n"
+  "      e\n"
+  "def peClauseSat : (sat : Owner -> Flag) -> (e : PolicyExpr) -> (c : Clause) -> Path Flag (pMem Clause clauseEq c (peNorm e)) flagYes -> Path Flag (pAll Owner sat c) flagYes -> Path Flag (peSat sat e) flagYes :=\n"
+  "  fun (sat : Owner -> Flag) (e : PolicyExpr) (c : Clause) (hm : Path Flag (pMem Clause clauseEq c (peNorm e)) flagYes) (hs : Path Flag (pAll Owner sat c) flagYes) =>\n"
+  "    peSatMono (fun (o : Owner) => cMem o c) sat\n"
+  "      (fun (o : Owner) (h : Path Flag (cMem o c) flagYes) => pAllMem Owner ownerEq ownerEqSound sat c hs o h)\n"
+  "      e\n"
+  "      (trans Flag (peSat (fun (o : Owner) => cMem o c) e) (hasSub (peNorm e) c) flagYes\n"
+  "        (pPathSym Flag (hasSub (peNorm e) c) (peSat (fun (o : Owner) => cMem o c) e) (peHasSubSat e c))\n"
+  "        (pAnyOfMem Clause clauseEq clauseEqSound (fun (x : Clause) => cSub x c) (peNorm e) c hm (cSubRefl c)))\n";
 
 /* S18 u4 (USER rulings Q-S18-4 (a), Q-S18-5 (a)): Merkle address of the
    canonical policy antichain and selective clause inclusion proofs. */
@@ -3825,21 +3901,36 @@ static const char policy_sound_source[] =
   "  fun (p : Policy Owner) (c : List Owner) (pr : Prod (List Digest) Digest) (pf : Path Digest (polClauseVerify c pr) (polAddr p)) =>\n"
   "    polClauseEntry c (second pr) (first pr) (polNorm p) pf\n";
 
+/* S19 u4 (USER ruling Q-S19-7 (a), amended for domain polSat): law-only
+   satisfaction corollary for a revealed clause (rule O7, uses polClauseSound). */
+static const char policy_sat_source[] =
+  "law def polClauseSat : (sat : Owner -> Sum Unit Unit) -> (e : PolicyExpr) -> (c : Clause) -> (pr : Prod (List Digest) Digest) -> Path Digest (polClauseVerify c pr) (polAddr (peToPol e)) -> Path (Sum Unit Unit) (clauseSat sat c) btrue -> Path (Sum Unit Unit) (polSat Owner sat (peToPol e)) btrue :=\n"
+  "  fun (sat : Owner -> Sum Unit Unit) (e : PolicyExpr) (c : Clause) (pr : Prod (List Digest) Digest) (pf : Path Digest (polClauseVerify c pr) (polAddr (peToPol e))) (hs : Path (Sum Unit Unit) (clauseSat sat c) btrue) =>\n"
+  "    trans (Sum Unit Unit) (polSat Owner sat (peToPol e)) (pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) e)) btrue\n"
+  "      (polSatExpr sat e)\n"
+  "      (pPathAp Flag (Sum Unit Unit) pFlagToBit (peSat (fun (o : Owner) => pBitToFlag (sat o)) e) flagYes\n"
+  "        (peClauseSat (fun (o : Owner) => pBitToFlag (sat o)) e c\n"
+  "          (trans Flag (nfHas (peNorm e) c) (nfHas (polNorm (peToPol e)) c) flagYes\n"
+  "            (pPathAp NF Flag (fun (a : NF) => nfHas a c) (peNorm e) (polNorm (peToPol e)) (peNormAgree e))\n"
+  "            (polClauseSound (peToPol e) c pr pf))\n"
+  "          (trans Flag (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) c) (pBitToFlag (clauseSat sat c)) flagYes\n"
+  "            (pPathSym Flag (pBitToFlag (clauseSat sat c)) (pAll Owner (fun (o : Owner) => pBitToFlag (sat o)) c) (clauseSatFlag sat c))\n"
+  "            (pPathAp (Sum Unit Unit) Flag pBitToFlag (clauseSat sat c) btrue hs))))\n";
+
 static int policy_after_owner(Arena *arena, size_t first, const char *text, size_t len, DeclList *out, Diag *diag) {
   size_t n = 7u;
   size_t n_addr = 4u;
-  int pe = text_names(text, len, "PolicyExpr", 10u)
+  int sat = text_names(text, len, "polClauseSat", 12u);
+  int pe = sat
+      || text_names(text, len, "PolicyExpr", 10u)
       || text_names(text, len, "peAtom", 6u)
       || text_names(text, len, "peTop", 5u)
       || text_names(text, len, "peBot", 5u)
       || text_names(text, len, "peAnd", 5u)
       || text_names(text, len, "peOr", 4u)
-      || text_names(text, len, "peToPol", 7u)
-      || text_names(text, len, "peNormAgree", 11u)
-      || text_names(text, len, "peNorm", 6u)
-      || text_names(text, len, "peEq", 4u)
-      || text_names(text, len, "peSat", 5u);
-  int sound = text_names(text, len, "polClauseSound", 14u)
+      || text_names_block(text, len, policy_expr_source);
+  int sound = sat
+      || text_names(text, len, "polClauseSound", 14u)
       || text_names(text, len, "polClauseEntry", 14u)
       || text_names(text, len, "clauseDigestInj", 15u)
       || text_names(text, len, "polLeafInj", 10u);
@@ -3851,17 +3942,10 @@ static int policy_after_owner(Arena *arena, size_t first, const char *text, size
       || text_names(text, len, "polClauseVerify", 15u)
       || text_names(text, len, "nfHas", 5u);
   int norm = pe || addr
-      || text_names(text, len, "polNorm", 7u)
-      || text_names(text, len, "polNormNFr", 10u)
-      || text_names(text, len, "polNormSection", 14u)
-      || text_names(text, len, "polEq", 5u)
-      || text_names(text, len, "polEqSound", 10u)
-      || text_names(text, len, "polReadback", 11u)
-      || text_names(text, len, "SpendPolicy", 11u)
+      || text_names_block(text, len, policy_norm_source)
       || text_names(text, len, "nfMeet", 6u)
       || text_names(text, len, "nfJoin", 6u)
-      || text_names(text, len, "antichainExt", 12u)
-      || text_names(text, len, "NFr", 3u);
+      || text_names(text, len, "antichainExt", 12u);
   int noset;
   int noo3node;
   const char *after_set[8];
@@ -3883,7 +3967,8 @@ static int policy_after_owner(Arena *arena, size_t first, const char *text, size
       && (!addr || splice_after(arena, first, POLICY_ADDR_AFTER, n_addr, POLICY_SOURCE_NAME, policy_addr_source, sizeof policy_addr_source - 1u, out, diag))
       && (!(sound && noo3node) || splice_after(arena, first, POLICY_O3_NODE_AFTER, 2u, POLICY_SOURCE_NAME, policy_o3_node_source, sizeof policy_o3_node_source - 1u, out, diag))
       && (!sound || splice_after(arena, first, POLICY_O3_LEAF_AFTER, 1u, POLICY_SOURCE_NAME, policy_o3_leaf_source, sizeof policy_o3_leaf_source - 1u, out, diag))
-      && (!sound || splice_after(arena, first, POLICY_SOUND_AFTER, 4u, POLICY_SOURCE_NAME, policy_sound_source, sizeof policy_sound_source - 1u, out, diag));
+      && (!sound || splice_after(arena, first, POLICY_SOUND_AFTER, 4u, POLICY_SOURCE_NAME, policy_sound_source, sizeof policy_sound_source - 1u, out, diag))
+      && (!sat || splice_after(arena, first, POLICY_SAT_AFTER, 2u, POLICY_SOURCE_NAME, policy_sat_source, sizeof policy_sat_source - 1u, out, diag));
 }
 
 /* The trace monoid (quotient-lang S6 u3, USER ruling Q-S6-10 (a)): a
@@ -4528,13 +4613,17 @@ const Term *front_leaf_h_body(Arena *arena, const Term *body) {
 
 int front_load(Arena *arena, const char *source, const char *text, size_t len, DeclList *out, Diag *diag) {
   size_t first;
+  int ok;
   out->items = NULL;
   out->count = 0;
   out->cap = 0;
-  if (!load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, diag))
+  if (!load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, diag)) {
+    if (!diag->set)
+      (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
     return 0;
+  }
   first = out->count;
-  return load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag)
+  ok = load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag)
       && key_family(arena, first, out)
       && key_eq_after_key(arena, first, out, diag)
       && value_after_asset(arena, first, out, diag)
@@ -4557,18 +4646,25 @@ int front_load(Arena *arena, const char *source, const char *text, size_t len, D
       && auth_after_witness(arena, first, out, diag)
       && agg_after_sig(arena, first, out, diag)
       && qc_after_signs(arena, first, out, diag);
+  if (!ok && !diag->set)
+    (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
+  return ok;
 }
 
 int front_load_domain(Arena *arena, const char *source, const char *domain, const char *text, size_t len, DeclList *out, Diag *diag) {
   size_t first;
+  int ok;
   out->items = NULL;
   out->count = 0;
   out->cap = 0;
   if (!load_one(arena, "domain/domain.lang", ORIGIN_DOMAIN, (const char *)domain_source, domain_source_len, out, diag)
-      || !load_one(arena, source, ORIGIN_DOMAIN, domain, strlen(domain), out, diag))
+      || !load_one(arena, source, ORIGIN_DOMAIN, domain, strlen(domain), out, diag)) {
+    if (!diag->set)
+      (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
     return 0;
+  }
   first = out->count;
-  return load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag)
+  ok = load_one(arena, source, ORIGIN_PROGRAM, text, len, out, diag)
       && key_family(arena, first, out)
       && key_eq_after_key(arena, first, out, diag)
       && value_after_asset(arena, first, out, diag)
@@ -4591,4 +4687,7 @@ int front_load_domain(Arena *arena, const char *source, const char *domain, cons
       && auth_after_witness(arena, first, out, diag)
       && agg_after_sig(arena, first, out, diag)
       && qc_after_signs(arena, first, out, diag);
+  if (!ok && !diag->set)
+    (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
+  return ok;
 }

@@ -18,9 +18,48 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define OUT_PATH "build/mcptool.out"
-#define ERR_PATH "build/mcptool.err"
-#define LIMIT_PATH "build/mcptool-limit.in"
+typedef struct {
+  char out[64];
+  char err[64];
+  char limit[64];
+  char cli_out[64];
+  char cli_err[64];
+  char req[64];
+  char want[64];
+} McpPaths;
+
+static McpPaths paths;
+
+static int init_paths(void) {
+  long pid = (long)getpid();
+  int ok = 1;
+  int n;
+  n = snprintf(paths.out, sizeof paths.out, "build/mcptool-%ld.out", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.out;
+  n = snprintf(paths.err, sizeof paths.err, "build/mcptool-%ld.err", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.err;
+  n = snprintf(paths.limit, sizeof paths.limit, "build/mcptool-%ld-limit.in", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.limit;
+  n = snprintf(paths.cli_out, sizeof paths.cli_out, "build/mcptool-%ld-cli.out", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.cli_out;
+  n = snprintf(paths.cli_err, sizeof paths.cli_err, "build/mcptool-%ld-cli.err", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.cli_err;
+  n = snprintf(paths.req, sizeof paths.req, "build/mcptool-%ld-req.in", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.req;
+  n = snprintf(paths.want, sizeof paths.want, "build/mcptool-%ld-want.out", pid);
+  ok &= n > 0 && (size_t)n < sizeof paths.want;
+  return ok;
+}
+
+static void cleanup_paths(void) {
+  (void)remove(paths.out);
+  (void)remove(paths.err);
+  (void)remove(paths.limit);
+  (void)remove(paths.cli_out);
+  (void)remove(paths.cli_err);
+  (void)remove(paths.req);
+  (void)remove(paths.want);
+}
 
 /* same_bytes returns 1 when the files at a and b open and hold the same
  * bytes. */
@@ -73,7 +112,7 @@ static int run_row(const char *in) {
   }
   memcpy(want, in, len - 3);
   memcpy(want + len - 3, ".out", 5);
-  n = snprintf(command, sizeof command, "build/langc %smcp <%s >%s 2>%s", mode, in, OUT_PATH, ERR_PATH);
+  n = snprintf(command, sizeof command, "build/langc %smcp <%s >%s 2>%s", mode, in, paths.out, paths.err);
   if (n < 0 || (size_t)n >= sizeof command) {
     printf("FAIL mcp %s: the command is too long\n", in);
     return 0;
@@ -83,11 +122,11 @@ static int run_row(const char *in) {
     printf("FAIL mcp %s: langc mcp did not exit 0 (status %d)\n", in, status);
     return 0;
   }
-  if (!same_bytes(want, OUT_PATH)) {
+  if (!same_bytes(want, paths.out)) {
     printf("FAIL mcp %s: the stdout is not %s\n", in, want);
     return 0;
   }
-  if (!is_empty(ERR_PATH)) {
+  if (!is_empty(paths.err)) {
     printf("FAIL mcp %s: the stderr is not empty\n", in);
     return 0;
   }
@@ -116,7 +155,8 @@ static int test_broken_stdout(void) {
 static int test_crlf_at_limit(void) {
   const char request[] = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
   const char want[] = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n";
-  FILE *input = fopen(LIMIT_PATH, "wb");
+  char command[512];
+  FILE *input = fopen(paths.limit, "wb");
   if (input == NULL) return 0;
   fputs(request, input);
   for (size_t n = strlen(request); n < 1048576u; n++) {
@@ -125,8 +165,10 @@ static int test_crlf_at_limit(void) {
   fputs("\r\n", input);
   int written = !ferror(input);
   if (fclose(input) != 0 || !written) return 0;
-  if (system("build/langc mcp <" LIMIT_PATH " >" OUT_PATH " 2>" ERR_PATH) != 0 || !is_empty(ERR_PATH)) return 0;
-  FILE *output = fopen(OUT_PATH, "rb");
+  int cn = snprintf(command, sizeof command, "build/langc mcp <%s >%s 2>%s", paths.limit, paths.out, paths.err);
+  if (cn < 0 || (size_t)cn >= sizeof command) return 0;
+  if (system(command) != 0 || !is_empty(paths.err)) return 0;
+  FILE *output = fopen(paths.out, "rb");
   if (output == NULL) return 0;
   char got[sizeof want + 1];
   size_t n = fread(got, 1, sizeof got, output);
@@ -135,20 +177,151 @@ static int test_crlf_at_limit(void) {
   return same;
 }
 
+typedef struct {
+  const char *label;
+  const char *cli_args;
+  const char *mcp_args;
+} CircuitCase;
+
+/* write_circuit_want encodes the CLI stdout file at in_path into one MCP
+ * tools/call reply at out_path, using the JSON escape rules of jsonout.c. */
+static int write_circuit_want(const char *in_path, const char *out_path) {
+  FILE *in = fopen(in_path, "rb");
+  FILE *out = fopen(out_path, "wb");
+  int ok = in != NULL && out != NULL;
+  if (ok) {
+    fputs("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"", out);
+    int c;
+    while ((c = fgetc(in)) != EOF) {
+      if (c == '"') {
+        fputs("\\\"", out);
+      } else if (c == '\\') {
+        fputs("\\\\", out);
+      } else if (c == '\n') {
+        fputs("\\n", out);
+      } else if (c == '\t') {
+        fputs("\\t", out);
+      } else if (c < 0x20) {
+        fprintf(out, "\\u%04x", (unsigned)c);
+      } else {
+        fputc(c, out);
+      }
+    }
+    fputs("\"}],\"isError\":false}}\n", out);
+    ok = !ferror(in) && !ferror(out);
+  }
+  if (in != NULL) {
+    fclose(in);
+  }
+  if (out != NULL && fclose(out) != 0) {
+    ok = 0;
+  }
+  return ok;
+}
+
+/* run_circuit_case checks byte-for-byte CLI parity for one circuit tools/call. */
+static int run_circuit_case(const CircuitCase *c) {
+  char command[1024];
+  int n = snprintf(command, sizeof command, "build/langc --kit circuit %s >%s 2>%s", c->cli_args, paths.cli_out, paths.cli_err);
+  if (n < 0 || (size_t)n >= sizeof command) {
+    printf("FAIL mcp circuit %s: CLI command is too long\n", c->label);
+    return 0;
+  }
+  int status = system(command);
+  if (status == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !is_empty(paths.cli_err)) {
+    printf("FAIL mcp circuit %s: CLI exited %d or wrote stderr\n", c->label, status);
+    return 0;
+  }
+  FILE *req = fopen(paths.req, "wb");
+  if (req == NULL) {
+    printf("FAIL mcp circuit %s: cannot open %s\n", c->label, paths.req);
+    return 0;
+  }
+  fprintf(req, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"circuit\",\"arguments\":%s}}\n", c->mcp_args);
+  int req_ok = !ferror(req);
+  if (fclose(req) != 0 || !req_ok) {
+    printf("FAIL mcp circuit %s: cannot write %s\n", c->label, paths.req);
+    return 0;
+  }
+  n = snprintf(command, sizeof command, "build/langc --kit mcp <%s >%s 2>%s", paths.req, paths.out, paths.err);
+  if (n < 0 || (size_t)n >= sizeof command) {
+    printf("FAIL mcp circuit %s: MCP command is too long\n", c->label);
+    return 0;
+  }
+  status = system(command);
+  if (status == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !is_empty(paths.err)) {
+    printf("FAIL mcp circuit %s: MCP exited %d or wrote stderr\n", c->label, status);
+    return 0;
+  }
+  if (!write_circuit_want(paths.cli_out, paths.want)) {
+    printf("FAIL mcp circuit %s: cannot encode CLI output\n", c->label);
+    return 0;
+  }
+  if (!same_bytes(paths.want, paths.out)) {
+    printf("FAIL mcp circuit %s: MCP text is not the CLI stdout\n", c->label);
+    return 0;
+  }
+  return 1;
+}
+
+static int test_circuit_parity(void) {
+  static const CircuitCase cases[] = {
+    {"defaults", "test/circuit/step-arith-e1.lang",
+     "{\"path\":\"test/circuit/step-arith-e1.lang\"}"},
+    {"entries", "test/circuit/step-arith-e1.lang --entries 1",
+     "{\"path\":\"test/circuit/step-arith-e1.lang\",\"entries\":1}"},
+    {"entries-dot0", "test/circuit/step-arith-e1.lang --entries 1",
+     "{\"path\":\"test/circuit/step-arith-e1.lang\",\"entries\":1.0}"},
+    {"entries-exp", "test/circuit/step-babybear-e2.lang --field babybear --entries 2",
+     "{\"path\":\"test/circuit/step-babybear-e2.lang\",\"field\":\"babybear\",\"entries\":0.2e1}"},
+    {"entries-negexp", "test/circuit/step-arith-e1.lang --entries 1",
+     "{\"path\":\"test/circuit/step-arith-e1.lang\",\"entries\":100e-2}"},
+    {"babybear", "test/circuit/step-babybear-e2.lang --field babybear --entries 2",
+     "{\"path\":\"test/circuit/step-babybear-e2.lang\",\"field\":\"babybear\",\"entries\":2}"},
+    {"step", "test/circuit/refuse-multi-step.lang --step Pay --entries 1",
+     "{\"path\":\"test/circuit/refuse-multi-step.lang\",\"step\":\"Pay\",\"entries\":1}"},
+    {"witness", "test/circuit/step-babybear-e2.lang --field babybear --entries 2 --witness test/circuit/step-babybear-e2.wit",
+     "{\"path\":\"test/circuit/step-babybear-e2.lang\",\"field\":\"babybear\",\"entries\":2,\"witness\":\"test/circuit/step-babybear-e2.wit\"}"},
+    {"compose", "test/circuit/compose-valid.lang --compose v12",
+     "{\"path\":\"test/circuit/compose-valid.lang\",\"compose\":\"v12\"}"},
+    {"compose-bb", "test/circuit/compose-valid.lang --compose v12 --field babybear",
+     "{\"path\":\"test/circuit/compose-valid.lang\",\"compose\":\"v12\",\"field\":\"babybear\"}"},
+    {"arith-bb-e1", "test/circuit/step-arith-e1.lang --field babybear --entries 1",
+     "{\"path\":\"test/circuit/step-arith-e1.lang\",\"field\":\"babybear\",\"entries\":1}"}
+  };
+  int total = (int)(sizeof cases / sizeof cases[0]);
+  int passed = 0;
+  for (int i = 0; i < total; i++) {
+    passed += run_circuit_case(&cases[i]);
+  }
+  printf("mcp circuit: %d of %d\n", passed, total);
+  return passed == total ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+  if (!init_paths()) {
+    puts("FAIL mcp: cannot initialize temp paths");
+    return 1;
+  }
+  int rc;
   if (argc == 2 && strcmp(argv[1], "--stdio") == 0) {
     int broken = test_broken_stdout();
     int crlf = test_crlf_at_limit();
     if (!broken) puts("FAIL mcp broken stdout: expected exit 2");
     if (!crlf) puts("FAIL mcp CRLF at line limit: expected a ping reply");
     printf("mcp stdio: %d of 2\n", broken + crlf);
-    return broken && crlf ? 0 : 1;
+    rc = broken && crlf ? 0 : 1;
+  } else if (argc == 2 && strcmp(argv[1], "--circuit") == 0) {
+    rc = test_circuit_parity();
+  } else {
+    int passed = 0;
+    int i;
+    for (i = 1; i < argc; i++) {
+      passed += run_row(argv[i]);
+    }
+    printf("mcp rows: %d passed\n", passed);
+    rc = argc > 1 && passed == argc - 1 ? 0 : 1;
   }
-  int passed = 0;
-  int i;
-  for (i = 1; i < argc; i++) {
-    passed += run_row(argv[i]);
-  }
-  printf("mcp rows: %d passed\n", passed);
-  return argc > 1 && passed == argc - 1 ? 0 : 1;
+  cleanup_paths();
+  return rc;
 }

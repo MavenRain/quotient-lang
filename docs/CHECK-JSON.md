@@ -62,7 +62,7 @@ The top-level object has 6 keys in this exact order (Q-S13-2 (a)):
 
 For every accepted program, `langc report PROG` and `langc check --json PROG`
 share `assumptions_json` and `core_reach` (`reporttool --axioms-render`
-cross-checks all 81 examples and 5 valid demos in `test/gate.sh`).
+cross-checks all 85 examples and 5 valid demos in `test/gate.sh`).
 
 ## Diagnostic object
 

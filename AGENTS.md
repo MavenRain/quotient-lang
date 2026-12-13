@@ -8,13 +8,18 @@ has the same rows): the core logic of a quotient blockchain. A transaction
 body declares the keys that it reads and the keys that it writes, and the
 checker proves that each step keeps to that footprint. The yes rows are a
 transfer on a ledger (G1), a UTxO spend (G2), a mempool merge (G3), a BLS
-quorum (G4) and a rollup of `Valid` claims (G5). No program can trap: an
+quorum (G4), a rollup of `Valid` claims (G5), a spending policy
+(`examples/policy.lang`, `examples/policy-norm.lang`,
+`examples/policy-addr.lang`) and a ZK step-circuit words stream or
+aggregation record (`test/circuit/step-default.lang`,
+`examples/compose-steps.lang`). No program can trap: an
 abort is a `Maybe` value (`nothing` in the design, `none` in the output of
 `langc eval`). No program reads a clock: a time word gives `REFUSE_TIME`.
 Do not use it for an EVM contract, a consensus protocol, a general
 application or a record ledger. The skill `skills/quotient-lang/SKILL.md`
-gives the routing rule, the loop and 5 graded examples (G1 to G5, the
-files of `examples/skill/`).
+gives the routing rule, the loop, 5 graded examples (G1 to G5, the files
+of `examples/skill/`), circuit usage, policy forms and O1/O3 reporting
+rules.
 
 ## The loop
 
@@ -40,7 +45,7 @@ files of `examples/skill/`).
    NAME. A Maybe prints `none` for an absent value. The skill shows how
    present values print.
 
-`build/langc [--kit] mcp` gives the tools `check`, `fmt` and `report` as
+`build/langc [--kit] mcp` gives `check`, `fmt`, `report` and `circuit` as
 an MCP server on stdin and stdout (`docs/MCP.md`). There is no `explain`,
 `base` or `law` verb, and no such tool.
 
@@ -55,7 +60,13 @@ gives a store equality only under `rootInj`), so give the `O1` row of
 `build/langc --kit report FILE.lang` with each use, and state no store
 equality without it.
 
-## Status (S18)
+Rule: `polClauseSound` and `polClauseSat` assume `O3` (`nodeDigestInj`,
+`nodeNotEmpty` and `polLeafInj`). With each clause inclusion or clause
+satisfaction claim, give the `O3` row of `build/langc --kit report FILE.lang`,
+and state no membership or satisfaction claim from a verified digest
+without it.
+
+## Status (S19 closed)
 
 The slices S0 to S14 give the kernel with R0 and `REFUSE_NOT_IN_DESIGN`
 (S1), the value layer (`Amount`, `Bag`, `Value`, `Balance`, `Delta`; S2),
@@ -81,24 +92,41 @@ the printers `halo2print`, `plonky3print` and `llzkprint`,
 in `domain/domain.lang`, the policy prelude over the slot `Owner`
 (`polNorm`, `polAddr`, `polClauseProof`, `polClauseVerify` and
 `polClauseSound` under O3 with `polLeafInj`), `examples/policy.lang`,
-`examples/policy-norm.lang` and `examples/policy-addr.lang`. The next
-slice is S19 (the close). `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md`
-are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
+`examples/policy-norm.lang` and `examples/policy-addr.lang`. S19 adds
+`polClauseSat` under O3 and `peClauseSat` without O3. The policy with
+3 factors and 8 clauses now fits in the 1 GiB arena. The MCP tool
+`circuit` takes the same options as the CLI. S19 closes the plan.
+See `docs/PLAN.md` section 12 for each slice and `SPEC.md` section 9
+and `docs/STATUS.md` for open items.
 
 ## Commands that work now
 
 - `make` (or `make build`): build `build/langc`, the node
-  `build/quotientd`, `build/tokcount` and the test tools (`build/*tool`).
-- `make check`: build, compile the sources again with `cc` for syntax
-  only (`make check-clang`), then run `build/wasmreadtool`, the gate
-  `test/gate.sh`, `test/review.sh`, `build/fronttool`, `build/pathtool`,
-  `build/reporttool` and `build/fmttool`. The gate prints count lines (for
-  example `skill checks: 5 of 5`, `token report hashes: 15 of 15` and
+  `build/quotientd`, `build/tokcount`, the circuit printers and readers
+  (`build/halo2print`, `build/halo2-reader`, `build/plonky3print`,
+  `build/plonky3-reader`, `build/llzkprint`) and the test tools
+  (`build/*tool`).
+- `make check`: build all 20 binaries (adding `build/wasmreadtool`),
+  compile the sources again with `cc` for syntax only (`make check-clang`),
+  then run `build/wasmreadtool`, `build/halo2-reader`,
+  `build/plonky3-reader`, `build/frtool`, the gate `test/gate.sh`,
+  `test/review.sh`, `build/fronttool`, `build/pathtool`, `build/reporttool`
+  and `build/fmttool`. The gate prints count lines (for example
+  `skill checks: 5 of 5`, `token report hashes: 15 of 15` and
   `token estimate: passed`) and `gate: 0 failures` at its end. Each
   failure prints a line that starts with `FAIL`. For a log that you
   compare byte for byte, run `make check` without `-j`: a parallel make
   changes the order of the build lines. The gate needs `wasm-validate`,
   `wasm-objdump`, `wat2wasm` and `node` on the `PATH`.
+- `make halo2-check`: print the 4 BN254 Halo2 crates from `langc circuit`
+  via `build/halo2print` and run `cargo test --offline --locked` against
+  `test/halo2/Cargo.lock` (`halo2-check: 4 accepted, 8 rejected`; needs
+  offline Cargo cache; not in `make check`).
+- `make plonky3-check`: print the 2 BabyBear Plonky3 crates from
+  `langc circuit` via `build/plonky3print` and run
+  `cargo test --offline --locked` against `test/plonky3/Cargo.lock`
+  (`plonky3-check: 2 accepted, 4 rejected`; needs offline Cargo cache;
+  not in `make check`).
 - `make baseline`: build the Rust crate in `test/baseline/rust/`, run the
   15 `langc eval` rows and the 10 baseline programs, and compare each
   output byte for byte (`token outputs: 10 of 10`; no key and no network;
@@ -118,6 +146,14 @@ are kit text until S19. `docs/PLAN.md` section 12 gives each slice.
 - `build/langc [--kit] ind PROG`: one line for each pair of transaction
   families, with the condition that makes the pair independent.
 - `build/langc [--kit] mcp`: the MCP server (`docs/MCP.md`).
+- `build/langc [--kit] circuit PROG [--field bn254|babybear] [--entries N] [--step FAMILY] [--witness FILE] [--compose DEF]`:
+  write step circuit words (default `--field bn254`, `--entries 4`; `N`
+  in 1 to 64). Use `--step FAMILY` when PROG has more than one step,
+  `--witness FILE` for the witness block, or `--compose DEF` for the
+  aggregation record (cannot combine with `--step`, `--witness` or
+  `--entries`; assumes `rootInj`, K8).
+- `build/halo2print`, `build/plonky3print` and `build/llzkprint` read
+  circuit words and print the circuit for each back end.
 - `build/langc [--kit] ir PROG`, `build/langc [--kit] abi PROG [--text]`
   and `build/langc [--kit] build PROG -o OUT [--runtime]`: the back end
   and the Wasm target (`docs/host/README.md`).
@@ -173,6 +209,8 @@ ok
 | A mempool merge: a mempool is a finite set of authorized transactions, thus a merge does not use the order of the two pools (G3) | yes | |
 | A BLS quorum: `agg` joins a bag of signatures. A bag has no order, thus `agg` needs a commutative operation, and the checker gives `REFUSE_BAG_NONCOMM` without that law (G4) | yes | |
 | A rollup of `Valid` claims: a claim changes a store with the Merkle root `r` into a store with the Merkle root `r2`, and `compose` joins two claims (G5) | yes | |
+| A spending policy: `Policy` is the free bounded distributive lattice on `Owner`, `polNorm` gives the canonical antichain DNF, and `polAddr` with `polClauseProof` proves one clause under `O3` (`examples/policy.lang`, `examples/policy-norm.lang`, `examples/policy-addr.lang`) | yes | |
+| A ZK step-circuit words stream or aggregation record: `langc circuit` emits step-relation words for BN254 or BabyBear (for `halo2print`, `plonky3print` and `llzkprint`) or a `Valid` aggregation record under `rootInj` (`test/circuit/step-default.lang`, `examples/compose-steps.lang`) | yes | |
 | An EVM contract | no | Solidity or a different EVM language (quotient-lang has no EVM target) |
 | A consensus protocol: leader election or fork choice | no | a protocol model (for example TLA+) and node code in a general-purpose language (quotient-lang states agreement as a fact about histories, not as a protocol) |
 | A general application, a web service or a script | no | a general-purpose language, for example Rust or Python |
@@ -189,22 +227,27 @@ ok
   quotient-lang".
 - `skills/quotient-lang/SKILL.md`: the skill for an agent. Its examples G1
   to G5 are the files of `examples/skill/`.
-- `SPEC.md`: the specification (kit text until the close slice S19).
+- `SPEC.md`: the specification.
 - `src/`: `langc` (C99, TinyCC): the front end `src/front/`, the Wasm
-  writer `src/wasm.c` and the MCP server `src/mcp.c`.
+  writer `src/wasm.c`, the circuit IR and field code (`src/circuit.c`,
+  `src/fr.c`), the circuit printers (`src/halo2.c`, `src/plonky3.c`,
+  `src/llzk.c`) and the MCP server `src/mcp.c`.
 - `node/`: `quotientd`, the node, with its Wasm engine, SHA-256 and
   BLS12-381.
 - `domain/domain.lang`: the domain. `examples/`: the example programs.
   `examples/demo/`: the demos E1 to E6.
-- `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`) and
-  their rows. `test/skill/` holds the negative SKILL.md fixtures.
-  `test/baseline/` holds G1 to G5 in Python and in Rust (the crate
-  `test/baseline/rust/`). `test/tokcount.c` is the token tool.
+- `test/`: the gate `test/gate.sh`, the C test tools (`test/*tool.c`,
+  `test/halo2-reader.c`, `test/plonky3-reader.c`) and their rows.
+  `test/circuit/`, `test/halo2/`, `test/plonky3/` and `test/llzk/` hold
+  the T2 circuit and printer fixtures. `test/skill/` holds the negative
+  SKILL.md fixtures. `test/baseline/` holds G1 to G5 in Python and in
+  Rust (the crate `test/baseline/rust/`). `test/tokcount.c` is the token
+  tool.
 - `formers/FORMERS.md`: the type formers. `formers/tcc-wasm.md` gives their
   status on the tcc-wasm host.
 - `probe/CAPABILITY.md`: the host probe.
 - `docs/STATUS.md` and `docs/VALIDATION.md`: the status and the gate
-  results (kit text until S19).
+  results.
 - `docs/host/README.md`: how to build and test the host kit, and the CLI.
   `docs/CHECK-JSON.md`, `docs/MCP.md` and `docs/REPORT-JSON.md`: the JSON
   line, the MCP server and the law report.

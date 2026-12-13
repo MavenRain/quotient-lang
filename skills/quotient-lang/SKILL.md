@@ -1,6 +1,6 @@
 ---
 name: quotient-lang
-description: Write, check and repair quotient-lang programs (a Cubical TT language for a quotient blockchain) with the langc checker. Use it for a ledger transfer, a UTxO spend, a mempool merge, a BLS quorum or a rollup of Valid claims.
+description: Write, check and repair quotient-lang programs (a Cubical TT language for a quotient blockchain) with the langc checker. Use it for a ledger transfer, a UTxO spend, a mempool merge, a BLS quorum, a rollup of Valid claims, a spending policy or a ZK circuit words stream.
 ---
 
 # quotient-lang
@@ -8,8 +8,11 @@ description: Write, check and repair quotient-lang programs (a Cubical TT langua
 ## Routing rule
 
 Use quotient-lang for the core logic of a quotient blockchain: a ledger
-transfer (G1), a UTxO spend (G2), a mempool merge (G3), a BLS quorum (G4)
-and a rollup of Valid claims (G5). No program reads a clock: a time word
+transfer (G1), a UTxO spend (G2), a mempool merge (G3), a BLS quorum (G4),
+a rollup of Valid claims (G5), a spending policy (`examples/policy.lang`,
+`examples/policy-norm.lang`, `examples/policy-addr.lang`) and a ZK circuit
+words stream or aggregation record (`test/circuit/step-default.lang`,
+`examples/compose-steps.lang`). No program reads a clock: a time word
 gives `REFUSE_TIME`. Use something else for an EVM contract, a consensus
 protocol and a general application (README.md, "When to reach for
 quotient-lang").
@@ -17,9 +20,9 @@ quotient-lang").
 ## The loop
 
 1. Write FILE.lang: one `def NAME : TYPE := TERM` for each value. A kit
-   item (`Nat` or a Nat literal) needs the kit mode (`langc --kit`). G2,
-   G3 and G5 are kit files (examples/skill/kit.txt). G1 and G4 are guest
-   files.
+   item (`Nat`, a non-`Amount` Nat literal, `Flag`, or `List` for cons-list
+   preludes) needs the kit mode (`langc --kit`). G2, G3 and G5 are kit
+   files (examples/skill/kit.txt). G1 and G4 are guest files.
 2. Run `build/langc [--kit] check --json FILE.lang`. It writes one JSON
    line on stdout with `ok` and `diagnostics` (docs/CHECK-JSON.md). Exit
    0: accepted. Exit 1: refused. Exit 2: no JSON line, and stderr has
@@ -47,6 +50,7 @@ usage: langc [--kit] check [--json] PROG
        langc [--kit] ir PROG
        langc [--kit] abi PROG [--text]
        langc [--kit] build PROG -o OUT [--runtime]
+       langc [--kit] circuit PROG [--field bn254|babybear] [--entries N] [--step FAMILY] [--witness FILE] [--compose DEF]
        langc [--kit] ind PROG
        langc [--kit] report PROG
        langc [--kit] fmt PROG [--check]
@@ -57,8 +61,9 @@ usage: langc [--kit] check [--json] PROG
 
 - `check [--json] PROG`: plain text by default. With `--json`, see step 2.
 - `eval PROG NAME [ARGS...]`: the value of the def NAME.
+- `circuit PROG [--field bn254|babybear] [--entries N] [--step FAMILY] [--witness FILE] [--compose DEF]`: the step circuit words stream, optional witness block or compose aggregation record (see Circuit (S17) below).
 - `fmt PROG [--check]`: the canonical text of PROG.
-- `mcp`: the MCP server for check, fmt and report (docs/MCP.md).
+- `mcp`: the MCP server for check, fmt, report and circuit (docs/MCP.md).
 - This skill does not use the other verbs (docs/host/README.md).
 
 ## Examples
@@ -496,7 +501,31 @@ The exit code is 0.
 ```
 The exit code is 0.
 
-### Circuit record (S17)
+### Circuit (S17)
+
+Use `build/langc --kit circuit PROG [--field bn254|babybear] [--entries N] [--step FAMILY] [--witness FILE]`
+to emit a step-relation circuit as one line of space-separated decimal
+`uint32` words. The default field is `bn254` (field id `2`, element size
+`8` limbs, low limb first); `--field babybear` selects BabyBear (field id
+`1`, element size `1`). `--entries N` sets the keyspace entry bound (`1`
+to `64`, default `4`). `--step FAMILY` selects the lowered step entry
+`step_FAMILY`. When `--step` is omitted, the program must have exactly 1
+lowered step entry; 0 entries or more than 1 entry exits 1 with
+`REFUSE_CIRCUIT`. The circuit block starts with version `1`, field id,
+element size, input count `2` (pre-root `r` and post-root `r'`), weight
+count, output count `2`, instruction count and the instructions. Gated
+step examples are `test/circuit/step-default.lang`,
+`test/circuit/step-arith-e1.lang` (`--entries 1`) and
+`test/circuit/step-babybear-e2.lang` (`--field babybear --entries 2`).
+
+Pass `--witness FILE` to append the inputs block and the witness block on
+the same output line. `FILE` holds decimal tokens below `2^64`: the step
+parameter count `P` and values `p_0 .. p_{P-1}`, then the active entry
+count `A` (at most `--entries N`), then `A` rows `s a_0 .. val` in strict
+key order (for example, `test/circuit/step-arith-e1.wit` with
+`test/circuit/step-arith-e1.lang --entries 1`, or
+`test/circuit/step-babybear-e2.wit` with
+`test/circuit/step-babybear-e2.lang --field babybear --entries 2`).
 
 Use `build/langc --kit circuit FILE.lang --compose DEF` to write the
 aggregation record of a `compose` def `DEF` as one line of numeric words
@@ -517,3 +546,113 @@ In G5 (`examples/skill/g5-rollup.lang`), the three stores `s0`, `s1` and
 `s2` all have the Merkle root `44`, so `v12` records `44` for every root.
 For an example with three distinct Merkle roots (`7`, `16` and `41`), see
 `examples/compose-steps.lang` with def `v12`.
+
+Refusals: `REFUSE_CIRCUIT` and `REFUSE_WITNESS` exit 1 with 0 bytes on
+stdout and one line on stderr (`langc: REFUSE_CIRCUIT: ...` or
+`langc: REFUSE_WITNESS: ...`). Lowering refusals on `nodeDigest` or
+`emptyDigest` also report `REFUSE_CIRCUIT`. `USAGE` (bad option,
+out-of-range `--entries`, invalid `--field` or illegal flag combination)
+and `IO` exit 2 with 0 bytes on stdout.
+
+Three printers read decimal `uint32` words on stdin and exit 1 with one
+stderr line on refusal (`make build` builds all three):
+
+- Halo2 (BN254 only, field id `2`): run `build/halo2print NAME DIR <WORDS`
+  on a 3-block stream (circuit, inputs and witness from `--witness FILE`).
+  `NAME` uses `a` to `z` and `0` to `9`. It writes the Rust crate
+  `quotient-halo2-NAME` (`DIR/Cargo.toml` and `DIR/src/lib.rs`).
+- Plonky3 (BabyBear only, field id `1`): run
+  `build/plonky3print NAME DIR <WORDS` on a 3-block BabyBear stream
+  (`--field babybear --witness FILE`). It writes the Rust crate
+  `quotient-plonky3-NAME` (`DIR/Cargo.toml` and `DIR/src/lib.rs`).
+- LLZK (BN254 or BabyBear): run `build/llzkprint <WORDS >OUT.mlir` on a
+  circuit-only stream (without `--witness`; extra words are refused). It
+  writes LLZK text on stdout.
+
+MCP `circuit` tool (`docs/MCP.md`): `build/langc [--kit] mcp` exposes
+`circuit` with required string `path` and optional members `field` (string
+`bn254` or `babybear`), `entries` (integer number `1` to `64`), `step`
+(string), `witness` (string file path) and `compose` (string). A present
+member with the wrong JSON kind returns JSON-RPC error `-32602`
+(`Invalid params`). A bad option value or illegal combination returns a
+tool result with empty item 1, item 2 set to `langc: USAGE: ...` (no usage
+block) and `isError` `true`. Any refusal also returns `isError` `true`.
+
+### Policy forms (S18, S19)
+
+`Policy A` (`domain/domain.lang`) is the free bounded distributive lattice
+on `A` with constructors `polAtom`, `polTop`, `polBot`, `polAnd` and
+`polOr`, plus its lattice path constructors and `polSquash`. `polSat`
+folds a `Policy A` to a bit (`btrue` = `inr unit`, `bfalse` = `inl unit`)
+under an owner assignment. In guest mode,
+run `build/langc check examples/policy.lang` (no `--kit`).
+
+In kit mode (`build/langc --kit`), when a program defines `Owner`, `ownerEq`,
+`ownerLe` and the four order proofs (`ownerEqSound`, `ownerEqRefl`,
+`ownerLeFlip` and `ownerLeTrans`), the prelude defines
+`SpendPolicy := Policy Owner` and the antichain DNF normalizer (kit mode is
+mandatory for both the normalizer and Merkle address preludes because the
+`Owner` order signatures use `Flag` with `flagYes`/`flagNo`/`flagIf`, which
+gives `REFUSE_KIT` in guest mode, and normal forms use `List`, which gives
+`REFUSE_CELL` in guest mode; without those four proofs, `polNorm` is
+`NAME_UNKNOWN`):
+
+- `polNorm : Policy Owner -> List (List Owner)` computes the canonical
+  antichain DNF normal form; quotient-equal policies give equal lists.
+  `polEq : Policy Owner -> Policy Owner -> Flag` compares two policies by
+  their normal forms, and `polReadback` maps a normal form back to
+  `Policy Owner`.
+- `PolicyExpr` is the plain, Wasm-lowerable syntax tree with constructors
+  `peAtom`, `peTop`, `peBot`, `peAnd` and `peOr`. `peToPol` embeds
+  `PolicyExpr` into `Policy Owner`. `peNorm` normalizes `PolicyExpr`
+  directly and agrees with `polNorm (peToPol e)` (`peNormAgree`).
+  `peEq : PolicyExpr -> PolicyExpr -> Flag` compares two `PolicyExpr`
+  values by their normal forms, and `peSat` evaluates satisfaction on
+  `PolicyExpr` (`Flag`).
+
+When a program also defines `Digest`, `polLeaf`, `nodeDigest` and
+`emptyDigest`, the prelude adds Merkle policy addresses and selective
+clause proofs:
+
+- `polAddr : Policy Owner -> Digest` hashes `polNorm p` into a Merkle
+  address; quotient-equal policies give equal addresses.
+- `polClauseProof : Clause -> NF -> Prod (List Digest) Digest` builds an
+  inclusion proof for one clause `c` (`List Owner`) in a normal form `NF`
+  (`List (List Owner)`). `polClauseVerify` recomputes the root digest from
+  a clause and its proof.
+- `polClauseSound` (a `law def`) proves that if `polClauseVerify c pr`
+  equals `polAddr p`, then `nfHas (polNorm p) c` is `flagYes`.
+- `polClauseSat` (a `law def`) proves that if a clause `c` verifies to
+  `polAddr (peToPol e)` and `clauseSat sat c` equals `btrue`, then
+  `polSat Owner sat (peToPol e)` equals `btrue`. For plain trees without
+  Merkle proofs, `peClauseSat` proves `peSat` directly without `O3`.
+
+Rule: `polClauseSound` and `polClauseSat` assume `O3` (`nodeDigestInj`,
+`nodeNotEmpty` and `polLeafInj`). With each clause inclusion or clause
+satisfaction claim, give the `O3` row of `build/langc --kit report FILE.lang`,
+and state no membership or satisfaction claim from a verified digest
+without it.
+
+Memory limit (K10) and lazy `nfrMk` (Q-S19-6 (a)): in the prelude, `nfrMk`,
+`nfrMeet` and `nfrJoin` wrap the idempotence proof `nfMinIdem` in a path
+lambda (`fun (i : I) => nfMinIdem ... @ i`) so the proof is not evaluated
+until an interval point is applied. User syntax does not change
+(`witness (nfrMk l)` evaluates to `l` when `l` is minimal). Under the
+1 GiB arena limit (K10), `polNorm` and `polEq` check 3-factor, 8-clause
+policies (`(a or b) and (c or d) and (e or f)`) within the arena; larger
+policies can still hit the arena cap because DNF grows exponentially in
+the number of conjunctive factors.
+
+Gated policy examples:
+
+- `examples/policy.lang` (guest mode): `Policy` lattice laws and `polSat`
+  (check with `build/langc check examples/policy.lang`).
+- `examples/policy-norm.lang` (kit mode): `SpendPolicy`, `polNorm`,
+  `PolicyExpr`, `peNorm` and the 3-factor, 8-clause check (run
+  `build/langc --kit check examples/policy-norm.lang` and run
+  `build/langc --kit eval examples/policy-norm.lang eq3Factor`).
+- `examples/policy-addr.lang` (kit mode): `polAddr`, `polClauseProof`,
+  `polClauseVerify`, `polClauseSound`, `polClauseSat`, `peClauseSat` and
+  the 2-factor, 4-clause privacy cost count (run
+  `build/langc --kit check examples/policy-addr.lang` and inspect `O3`
+  with `build/langc --kit report examples/policy-addr.lang`).

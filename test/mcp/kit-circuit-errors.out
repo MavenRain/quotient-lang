@@ -1,0 +1,26 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"quotient-lang","version":"S14"}}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":6,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"Invalid params"}}
+{"jsonrpc":"2.0","id":9,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: unknown circuit field 'goldilocks'\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --entries must be in 1..64\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --entries must be in 1..64\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --entries must be in 1..64\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":13,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --step needs a family name\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --witness needs a file\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --compose needs a definition name\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --compose cannot combine with --step\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --compose cannot combine with --witness\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":18,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --compose cannot combine with --entries\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":19,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: IO: -: cannot open --step\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: REFUSE_CIRCUIT: -: the program has no lowered step entry\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: REFUSE_CIRCUIT: -: multiple step entries: pass --step FAMILY\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: REFUSE_WITNESS: -: the witness file has a token that is not a number below 2^64\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: IO: -: cannot read 'test/mcp/missing.wit'\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":24,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: IO: -: cannot open test/mcp/missing.lang\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":25,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --entries must be in 1..64\n"}],"isError":true}}
+{"jsonrpc":"2.0","id":26,"result":{"content":[{"type":"text","text":""},{"type":"text","text":"langc: USAGE: -: --entries must be in 1..64\n"}],"isError":true}}

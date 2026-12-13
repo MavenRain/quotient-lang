@@ -170,11 +170,11 @@ Array of 3 per-program assumption rows in fixed order `O1`, `O2`, `O3`
   `"open"` when the front splices domain definition `agg`, otherwise
   `"not-used"`. `"used"` is `true` when any program definition reaches
   `agg`, otherwise `false`. `"symbols"` is always `[]`.
-- `"O3"` (hash axioms `nodeDigestInj`, `storeLeafInj`, `nodeNotEmpty`):
-  `"status"` is `"assumed"` when the front splices any of those domain
-  `OP_AXIOM` rows, otherwise `"not-used"`. `"used"` is `true` when any
-  program definition reaches any of them, otherwise `false`. `"symbols"`
-  lists the reached symbols in definition order.
+- `"O3"` (hash axioms `nodeDigestInj`, `storeLeafInj`, `nodeNotEmpty`,
+  `polLeafInj`): `"status"` is `"assumed"` when the front splices any of
+  those domain `OP_AXIOM` rows, otherwise `"not-used"`. `"used"` is `true`
+  when any program definition reaches any of them, otherwise `false`.
+  `"symbols"` lists the reached symbols in definition order.
 
 ## Exit status
 
@@ -209,15 +209,16 @@ bytes, identical to `test/report/e1.json`, Q-S11-27 (a)). This is the only
     `test/check/step-reads-witness.lang` refusal (`REFUSE_WITNESS_READ`,
     exit 1, 0 stdout bytes); usage errors (no `PROG` and extra argument,
     exit 2, 0 stdout bytes).
-  - Law and assumption cross-check (u3): all 81 passing `examples/*.lang`
+  - Law and assumption cross-check (u3): all 85 passing `examples/*.lang`
     and 5 valid demos (`e1`, `e2`, `e3`, `e4`, `e6`) via
-    `reporttool --axioms-render` compared with `langc check --json`; 9 law
-    files pass; 7 exact assumption rows (`agg`, `agg-bag`, `qc`, `step-qc`,
-    `valid`, `demo/e4`, `incl-sound`).
+    `reporttool --axioms-render` compared with `langc check --json`; 10 law
+    files pass; 8 exact assumption rows (`agg`, `agg-bag`, `qc`, `step-qc`,
+    `valid`, `compose-steps`, `demo/e4`, `incl-sound`).
   - Shard check and full `ind` cross-check (u4 and u5, Q-S11-25 (a)): all
-    81 passing examples and 5 valid demos pass `reporttool --shards-check`
+    85 passing examples and 5 valid demos pass `reporttool --shards-check`
     and `reporttool --ind-render` equals live `langc ind` byte for byte; 4
-    exact `"shards"` rows (`ind-spaces`, `ind-acct`, `demo/e1`, `agg`).
+    exact `"shards"` rows (`ind-spaces`, `ind-acct`, `demo/e1`, `agg`;
+    323 report rows checked as of S18/S19, up from 310 at S11).
   - Curated golden files (`test/report/list.txt` and `test/report/*.json`,
     Q-S11-26 (a)): exact `cmp` against live `langc report`, with list line
     count equal to `.json` file count (no orphan golden).
@@ -237,5 +238,5 @@ S11 uses per-unit mutant rows across u2 to u5 (Q-S11-7 (a)): u2 to u4 cover
 |---|---|---|---|
 | `M10a` | `src/front/json.c:551` | `"version":1` changed to `"version":2` | `test/report/*.json` goldens, doc golden row, `reporttool` |
 | `M10b` | `src/front/json.c:559` | Top-level key `"d_surface"` renamed `"dsurface"` | `test/report/*.json` goldens, doc golden row, `reporttool` |
-| `M11a` | `src/main.c:546` | `CMD_REPORT` refusal returns exit `0` instead of `1` | `demo/e5` and `step-reads-witness` refusal rows |
-| `M11b` | `src/main.c:546` | `CMD_REPORT` refusal writes `{}` to stdout before exit `1` | `demo/e5` and `step-reads-witness` empty-stdout rows |
+| `M11a` | `src/main.c:728` (S11: 546) | `CMD_REPORT` refusal returns exit `0` instead of `1` | `demo/e5` and `step-reads-witness` refusal rows |
+| `M11b` | `src/main.c:728` (S11: 546) | `CMD_REPORT` refusal writes `{}` to stdout before exit `1` | `demo/e5` and `step-reads-witness` empty-stdout rows |

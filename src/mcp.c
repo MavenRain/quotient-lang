@@ -1,9 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 /* The MCP stdio server of `langc mcp` (mcp.h): the framing, the lifecycle
-   (Q-S14-1 (a)) and the tools check, fmt and report (Q-S14-3 to Q-S14-5
-   (a)). The port of permit-lang 279f3c2 src/mcp.c. Its changes: the 3
-   tools of quotient-lang, each with the argument path only, and the name
-   mcp_string of the string writer (src/front/json.h has a put_string). */
+   (Q-S14-1 (a)) and the tools check, fmt, report and circuit (Q-S14-3 to
+   Q-S14-5 (a), Q-S19-8 (a)). The port of permit-lang 279f3c2 src/mcp.c. Its
+   changes: the 4 tools of quotient-lang, the optional members of circuit,
+   and the name mcp_string of the string writer (src/front/json.h has a
+   put_string). */
 #include "mcp.h"
 
 #include <stdlib.h>
@@ -24,7 +25,7 @@ enum {
   RPC_INTERNAL = -32603
 };
 
-/* The tools/list result (Q-S14-3 and Q-S14-4 (a)). */
+/* The tools/list result (Q-S14-3, Q-S14-4 and Q-S19-8 (a)). */
 static const char MCP_TOOLS[] =
   "{\"tools\":["
   "{\"name\":\"check\",\"description\":\"Checks the quotient-lang program at path. The text is the langc check --json line.\","
@@ -32,7 +33,16 @@ static const char MCP_TOOLS[] =
   "{\"name\":\"fmt\",\"description\":\"Gives the canonical text of the quotient-lang program at path, as langc fmt.\","
   "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
   "{\"name\":\"report\",\"description\":\"Gives the JSON report of the quotient-lang program at path, as langc report.\","
-  "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}"
+  "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}},"
+  "{\"name\":\"circuit\",\"description\":\"Gives the circuit words of the quotient-lang program at path, as langc circuit.\","
+  "\"inputSchema\":{\"type\":\"object\",\"properties\":{"
+  "\"path\":{\"type\":\"string\"},"
+  "\"field\":{\"type\":\"string\",\"enum\":[\"bn254\",\"babybear\"]},"
+  "\"entries\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":64},"
+  "\"step\":{\"type\":\"string\"},"
+  "\"witness\":{\"type\":\"string\"},"
+  "\"compose\":{\"type\":\"string\"}"
+  "},\"required\":[\"path\"]}}"
   "]}";
 
 /* The shared writer replaces invalid UTF-8 bytes in captured CLI output
@@ -96,16 +106,110 @@ static void mcp_tools_list(Arena *arena, const JsonValue *id, const JsonValue *p
   fputs("}\n", out);
 }
 
+/* Reads an optional string member KEY of ARGS into *OUT. Returns 1 when KEY is
+   absent (*OUT stays NULL) or is a string without a NUL byte, else 0. */
+static int opt_string(const JsonValue *args, const char *key, const char **out) {
+  const JsonValue *v = json_member(args, key);
+  if (v == NULL) return 1;
+  *out = json_get_string(v);
+  return *out != NULL;
+}
+
+/* Normalizes a positive integral RFC 8259 JSON number lexeme (up to 10 digits)
+   into BUF so forms such as 1.0, 1e1 and 100e-2 pass CLI decimal parsing.
+   Leaves *OUT as S when S is negative, zero, fractional or wider than 10
+   digits so the CLI reports USAGE. */
+static void normalize_pos_int(const char *s, char buf[16], const char **out) {
+  *out = s;
+  if (s[0] == '-' || s[0] == '\0') return;
+  const char *p = s;
+  long long int_digits = 0;
+  long long idx = 0;
+  long long first_nz = -1;
+  long long last_nz = -1;
+  char sig[10];
+  size_t sig_len = 0;
+  while (*p >= '0' && *p <= '9') {
+    if (*p != '0') {
+      if (first_nz < 0) first_nz = idx;
+      last_nz = idx;
+    }
+    if (first_nz >= 0 && sig_len < sizeof sig) sig[sig_len++] = *p;
+    int_digits++;
+    idx++;
+    p++;
+  }
+  if (*p == '.') {
+    p++;
+    while (*p >= '0' && *p <= '9') {
+      if (*p != '0') {
+        if (first_nz < 0) first_nz = idx;
+        last_nz = idx;
+      }
+      if (first_nz >= 0 && sig_len < sizeof sig) sig[sig_len++] = *p;
+      idx++;
+      p++;
+    }
+  }
+  long long exp = 0;
+  if (*p == 'e' || *p == 'E') {
+    int neg = 0;
+    p++;
+    if (*p == '-') {
+      neg = 1;
+      p++;
+    } else if (*p == '+') {
+      p++;
+    }
+    long long mag = 0;
+    while (*p >= '0' && *p <= '9') {
+      if (mag < 2000000LL) mag = mag * 10LL + (long long)(*p - '0');
+      p++;
+    }
+    exp = neg ? -mag : mag;
+  }
+  if (*p != '\0' || first_nz < 0) return;
+  long long dot_pos = int_digits + exp;
+  if (last_nz >= dot_pos) return;
+  long long len = dot_pos - first_nz;
+  if (len < 1 || len > 10) return;
+  for (size_t k = 0; k < (size_t)len; k++) buf[k] = k < sig_len ? sig[k] : '0';
+  buf[len] = '\0';
+  *out = buf;
+}
+
+/* Reads an optional number member KEY of ARGS into *OUT (canonical decimal
+   digits in BUF for positive JSON integers up to 10 digits, else its JSON
+   source text). Returns 1 when KEY is absent (*OUT stays NULL) or is a JSON
+   number, else 0. */
+static int opt_number(const JsonValue *args, const char *key, char buf[16], const char **out) {
+  const JsonValue *v = json_member(args, key);
+  if (v == NULL) return 1;
+  if (v->kind != JSON_NUMBER) return 0;
+  normalize_pos_int(v->text, buf, out);
+  return 1;
+}
+
 /* Runs the tool NAME with ARGS. Returns the exit code of the verb, or -1
-   for an unknown tool or a missing or wrong path (Q-S14-4 (a)). */
+   for an unknown tool or a missing or wrong argument kind (Q-S14-4 (a),
+   Q-S19-8 (a)). */
 static int call_tool(const char *name, const JsonValue *args, McpRunTool run_tool, FILE *out, FILE *err) {
   McpArgs in;
+  char entries_buf[16];
   memset(&in, 0, sizeof in);
   in.path = json_get_string(json_member(args, "path"));
   if (in.path == NULL) return -1;
   if (strcmp(name, "check") == 0) return run_tool(MCP_TOOL_CHECK, &in, out, err);
   if (strcmp(name, "fmt") == 0) return run_tool(MCP_TOOL_FMT, &in, out, err);
   if (strcmp(name, "report") == 0) return run_tool(MCP_TOOL_REPORT, &in, out, err);
+  if (strcmp(name, "circuit") == 0) {
+    if (!opt_string(args, "field", &in.field)) return -1;
+    if (!opt_number(args, "entries", entries_buf, &in.entries)) return -1;
+    if (!opt_string(args, "step", &in.step)) return -1;
+    if (!opt_string(args, "witness", &in.witness)) return -1;
+    if (!opt_string(args, "compose", &in.compose)) return -1;
+    return run_tool(MCP_TOOL_CIRCUIT, &in, out, err);
+  }
   return -1;
 }
 

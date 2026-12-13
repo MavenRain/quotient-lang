@@ -17,7 +17,13 @@ file gives the readings of that request, the route, the slices and the open
 items. The USER ruled Q-R1 to Q-R8 before S0 (section 14). So sections 2 to
 5 are RULED, not proposals.
 
-Status: S18 DONE (2026-12-10): policy normal forms (D1 sec 12, Q-R7
+Status: S19 CLOSED. S19 adds the MCP tool `circuit`, reduces the arena
+use of `polNorm` (K10) and proves policy satisfaction from a verified
+clause that holds (K9 (2), for `PolicyExpr` under O3). See `SPEC.md`,
+`probe/CAPABILITY.md`, `docs/STATUS.md` and `docs/VALIDATION.md` for the
+specification, host limits, status and checks.
+
+S18 DONE (2026-12-10): policy normal forms (D1 sec 12, Q-R7
 (a)). `domain/domain.lang` (566 lines) has the family `Policy (A : Type
 0)`, the free bounded distributive lattice on `A`: 5 point
 constructors, 8 path constructors and `polSquash` (Q-S18-6 (a)), with
@@ -177,8 +183,9 @@ L5 (section 6). S3 (2026-11-03) gave `Pfin`, `in`, `union`, the slot
 `Key`, `Footprint = Pfin Key`, REFUSE_BAG_NONCOMM at `Pfin` and L2. S2
 (2026-11-02) gave `Amount`, `Bag`, `Value`, `Balance`, `[[ ]]v`,
 `Delta`, `neg`, `Balanced`, REFUSE_OVERFLOW and REFUSE_BAG_NONCOMM at
-`Bag`, with L1 and L8, on the S1 kernel (section 8.1). Next: S19 (the
-close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md and the final gate).
+`Bag`, with L1 and L8, on the S1 kernel (section 8.1).
+Next: None. S19 closes the plan. See `SPEC.md` section 9 and
+`docs/STATUS.md` for open items.
 
 ## 1. Rulings
 
@@ -541,7 +548,9 @@ Assumptions (named, never proved in the language):
   S10b note (Q-S10b-4 (a)): S10b does one signature verify per line and
   `rejected badSig`. O2 stays open (at the latest the S15 G4 "BLS
   quorum" example); the min-pk PoP ciphersuite (Q-S10b-2 (a)) keeps the
-  bytes the same when O2 comes.
+  bytes the same when O2 comes. S19 close note: S15 G4 modeled `Sig`
+  abstractly (`Sum Unit Unit` with `or`) and multi-signature aggregation
+  in `node/` remains OPEN.
 - O3 Hash collision resistance of `Digest` (v1: SHA-256 in the C node).
   S8 DONE: the kernel assumption rows `nodeDigestInj`, `storeLeafInj`
   and `nodeNotEmpty` (Q-S8-8 (b)), for the proof of `inclSound`. A
@@ -552,6 +561,9 @@ Assumptions (named, never proved in the language):
   `polClauseEntry` and `polClauseSound` are law defs of the policy
   prelude. The laws of `Policy` are not rows of `langc report`: L1 to
   L9 do not change (Q-S18-5 (a)).
+  S19 DONE: `polClauseSat` (Q-S19-7 (a)) is a law def using
+  `polClauseSound` and the O3 axioms (`nodeDigestInj`, `nodeNotEmpty`
+  and `polLeafInj`); `peClauseSat` proves `peSat` without O3.
 
 `langc check --json` counts each discharged law and lists O1 to O3 as
 assumptions (A2; S13 DONE: `version` 1, `progress` counts `parsed`,
@@ -732,9 +744,9 @@ row_count: uleb
 |---|---|---|
 | A1 | one canonical form per operation; `langc fmt` | `c ++ [t]` only (Q-R4 (a)); the three-phase step (5.2); S12 DONE: `langc [--kit] fmt PROG [--check]` (`src/front/fmt.c`, `fmt.h`), stdout only, exit 0, 1 or 2; comments at column 0 above the decl; the sugar spellings win; goldens and `refused.txt` in `test/fmt/`, `test/fmttool.c` and the gate fmt block (Q-S12-1 (a) to Q-S12-4 (a)) |
 | A2 | `langc check --json`, fix hints, counts | counts: parsed, typed, laws discharged; each `REFUSE_*` has a fix hint; S13 DONE: `langc [--kit] check [--json] PROG` and `PROG --json` (`src/front/json.[ch]`, `src/main.c`), stdout compact JSON on exit 0 or 1, stderr text on exit 2; spans and `diag_fix` in `base.[ch]`, `lexer.c`, `parser.c`, `check.[ch]`; `hint` for all 27 `REFUSE_*` codes; `docs/CHECK-JSON.md`, `test/json/` (34 rows, 31 `.fix`), `fronttool fix`, `reporttool` cross-check and the gate json block (Q-S13-1 (a) to Q-S13-4 (a)) |
-| A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 DONE: `skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes; front matter, Routing rule, The loop, Verbs, G1 to G5 with 21 command rows including the G4 repair pair on `examples/demo/e5.lang`), `examples/skill/g1-transfer.lang` to `g5-rollup.lang` and `kit.txt` (g1 and g4 guest; g2, g3 and g5 kit; 3 eval rows each), `test/skilltool.c`, `test/skill/` (3 negative fixtures and a generated gate case), `Makefile` `build/skilltool` and the gate `# skill rows` block (Q-S15-1 (a) to Q-S15-3 (a), Q-S15-5 (a), Q-S15-8 (a)) |
-| A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 DONE: `langc [--kit] mcp` (`src/mcp.[ch]`, `src/jsonin.[ch]`, `src/jsonout.[ch]`, `src/main.c`), JSON-RPC 2.0 on stdin and stdout, protocol `2025-11-25`, 1 MiB line cap, methods `initialize`, `ping`, `tools/list`, `tools/call`, tools `check`, `fmt`, `report` with `path`, `docs/MCP.md`, `docs/host/README.md`, `test/mcptool.c`, `test/mcp/` (6 rows) and the gate mcp block (Q-S14-1 (a) to Q-S14-7 (a)) |
-| A5 | AGENTS.md and a README when-to-use table | this seed has both; S15 DONE: `AGENTS.md` (176 lines, 7 sections in the permit/cairn shape) and `README.md` (85 lines) with byte-equal 3-column table (`Task`, `quotient-lang?`, `Use instead`: 5 yes rows G1 to G5, 4 no rows) and S15 Status and Files; `SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` wait for S19 (Q-S15-4 (a), Q-S15-6 (a)) |
+| A3 | SKILL.md with 3 to 5 graded examples | G1 transfer, G2 UTxO spend, G3 mempool merge, G4 BLS quorum, G5 rollup `Valid`; S15 DONE: `skills/quotient-lang/SKILL.md` (497 lines, 16775 bytes; front matter, Routing rule, The loop, Verbs, G1 to G5 with 21 command rows including the G4 repair pair on `examples/demo/e5.lang`), `examples/skill/g1-transfer.lang` to `g5-rollup.lang` and `kit.txt` (g1 and g4 guest; g2, g3 and g5 kit; 3 eval rows each), `test/skilltool.c`, `test/skill/` (3 negative fixtures and a generated gate case), `Makefile` `build/skilltool` and the gate `# skill rows` block (Q-S15-1 (a) to Q-S15-3 (a), Q-S15-5 (a), Q-S15-8 (a)); S19 u6 DONE: expanded `skills/quotient-lang/SKILL.md` to 658 lines with Circuit (S17), Policy forms (S18, S19) and updated Verbs/MCP notes (Q-S19-9 (a)) |
+| A4 | `langc mcp` in TinyCC | stdio MCP server in C99; tools fmt, check, report; S14 DONE: `langc [--kit] mcp` (`src/mcp.[ch]`, `src/jsonin.[ch]`, `src/jsonout.[ch]`, `src/main.c`), JSON-RPC 2.0 on stdin and stdout, protocol `2025-11-25`, 1 MiB line cap, methods `initialize`, `ping`, `tools/list`, `tools/call`, tools `check`, `fmt`, `report` with `path`, `docs/MCP.md`, `docs/host/README.md`, `test/mcptool.c`, `test/mcp/` (6 rows) and the gate mcp block (Q-S14-1 (a) to Q-S14-7 (a)); S19 u5 DONE: added 4th tool `circuit`, 8 `test/mcp/` rows (`kit-circuit`, `kit-circuit-errors`), and 11 of 11 `mcp circuit` CLI-parity checks (Q-S19-8 (a)) |
+| A5 | AGENTS.md and a README when-to-use table | this seed has both; S15 DONE: `AGENTS.md` (176 lines, 7 sections in the permit/cairn shape) and `README.md` (85 lines) with byte-equal 3-column table (`Task`, `quotient-lang?`, `Use instead`: 5 yes rows G1 to G5, 4 no rows) and S15 Status and Files (`SPEC.md`, `docs/STATUS.md` and `docs/VALIDATION.md` waited for S19; Q-S15-4 (a), Q-S15-6 (a)); S19 u7/u8 DONE: completed `SPEC.md` (K5), `docs/STATUS.md`, `docs/VALIDATION.md`, and S19-closed `AGENTS.md` (255 lines) and `README.md` (140 lines) with 7 yes rows (G1 to G5, spending policies, ZK step circuits) and 4 no rows (Q-S19-4 (a)) |
 | A6 | token count against Python and Rust | S16 DONE. `docs/TOKEN-BASELINE.md` compares the G1 to G5 programs in three languages (15 files). The offline estimates use `ceil(bytes / 4)` and give aggregate ratios of 0.89 for Python and 1.43 for Rust over quotient-lang. The `.lang` files include the laws. The copies in `test/baseline/` do not. `make baseline` checks 10 outputs offline. `make tokens` runs that check before calling the Anthropic `count_tokens` API. `test/tokcount.c` reads replies with `src/jsonin.c` and checks file hashes with `node/sha256.c`. `make check` tests the API response readers, report hashes, estimates and producer exit handling offline (Q-S16-1 (a) to Q-S16-4 (a)). |
 
 ## 10. Demo rows
@@ -790,7 +802,7 @@ One session for each slice: scope, gate, mutants, docs, close.
 | S16 | A6: the token comparison. | DONE: serial gate EXIT 0 (81 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 82 valid Wasm modules, 82 notrap Wasm modules, 4 Wasm refusals, 12 step exports, 30 footprint modules, 5559 differential cases with 0 mismatches, 1791 step runs, 27 ind rows, 82 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 310 report rows, report regressions passed, 86 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, review regressions passed, 0 failures). Mutants: 7 of 7 non-equivalent KILLED (M1 in test/tokcount.c, M2 and M3 in docs/TOKEN-BASELINE.md, M4b and M5 to M7 in Makefile; M4a guest G1 with --kit in Makefile EQUIVALENT). |
 | S17 | T2: the ZK circuit IR, ported from zkml-lang (Q-R8 (a)). | DONE: serial gate EXIT 0 (82 examples, 30 parse refusals, 263 check refusals, 10 kit-only refusals, 218 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 83 valid Wasm modules, 83 notrap Wasm modules, 4 Wasm refusals, 13 step exports, 31 footprint modules, 5788 differential cases with 0 mismatches, 1818 step runs, 27 ind rows, 83 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 314 report rows, report regressions passed, 87 fmt examples, 218 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, 7 circuit goldens, 12 circuit refusals, 13 circuit usage checks, 2 circuit witness goldens, 2 circuit witness prefixes, 6 circuit witness refusals, 5 halo2 reader checks, 6 halo2 writer refusals, 77 fr vectors, 2 halo2 rows, 10 halo2 refusals, 4 halo2-check recipe checks, 6 plonky3 reader checks, 6 plonky3 writer refusals, 4 plonky3 render checks, 2 plonky3 rows, 10 plonky3 refusals, 4 plonky3-check recipe checks, 5 llzk rows, 3 llzk steps, 17 llzk refusals, review regressions passed, 0 failures). Mutants: 8 of 8 KILLED (M1 to M7 in src/circuit.c, M8 in src/main.c; cited from u6, no rerun, Q-S17-37 (a)). Offline (cited, Q-S17-38 (a)): `make halo2-check` 4 accepted and 8 rejected; `make plonky3-check` 2 accepted, 4 rejected and 0 warnings. |
 | S18 | Policy normal forms (D1 sec 12, Q-R7 (a)). | DONE: serial gate EXIT 0 (85 examples, 30 parse refusals, 281 check refusals, 10 kit-only refusals, 266 evals, 8 step evals, 4 notrap modules, 11 notrap bad rows, 8 footprint bad rows, 10 spine evals, 86 valid Wasm modules, 86 notrap Wasm modules, 4 Wasm refusals, 13 step exports, 31 footprint modules, 6012 differential cases with 0 mismatches, 1818 step runs, 27 ind rows, 86 nodetool modules, 2 nodetool malformed modules, 2 nodetool page-edge rows, 512 node integer encoding cases and 3 modules, 7 SHA-256 vectors, 146 BLS12-381 field checks, 109 curve checks, 32 pairing checks, 65 hash checks, 73 verify checks, 20 quotientd rows, 10 quotientd sig rows, 12 quotientd query rows, 4 quotientd sig query rows, 18 demo rows, 323 report rows, report regressions passed, 90 fmt examples, 266 fmt evals, 12 fmt goldens, 9 fmt refused, 15 fmttool checks, 34 json rows, 27 of 27 json refusal codes, 31 json fixes, 9 json usage/io checks, 6 mcp rows, 3 of 3 mcp negatives, 3 of 3 mcp tools, 1 of 1 mcp long line, 2 of 2 mcp stdio, 3 of 3 mcp cli equal, 5 of 5 skill checks, 5 of 5 skill quotes, 21 of 21 skill outputs, 4 of 4 skill negatives, 15 of 15 token report hashes, token estimate passed, 7 circuit goldens, 12 circuit refusals, 13 circuit usage checks, 2 circuit witness goldens, 2 circuit witness prefixes, 6 circuit witness refusals, 5 halo2 reader checks, 6 halo2 writer refusals, 77 fr vectors, 2 halo2 rows, 10 halo2 refusals, 4 halo2-check recipe checks, 6 plonky3 reader checks, 6 plonky3 writer refusals, 4 plonky3 render checks, 2 plonky3 rows, 10 plonky3 refusals, 4 plonky3-check recipe checks, 5 llzk rows, 3 llzk steps, 17 llzk refusals, review regressions passed, 0 failures). Mutants: 26 of 26 KILLED (U2M1 to U2M10, U3M1 to U3M8 and U4M1 to U4M8 in src/front/check.c, src/front/front.c, src/front/json.c and domain/domain.lang; cited from u4, no rerun). |
-| S19 | Close: SPEC.md, probe/CAPABILITY.md, VALIDATION.md, final gate. | |
+| S19 | u1 review and rulings, u2 baseline at `050b1d4`, u3 arena fix (K10), u4 clause satisfaction (K9 (2)), u5 MCP `circuit`, u6 skill and 16 transcripts, u7 `SPEC.md`, `probe/CAPABILITY.md` (72 guard rows), `docs/STATUS.md`, `docs/VALIDATION.md` and JSON guides, u8 plan, README, AGENTS and final gate. | DONE. 85 examples, 281 check refusals, 271 evals, 271 fmt evals, 6013 differential cases with 0 mismatches, 323 report rows, 8 MCP rows, 4 of 4 tools, 11 of 11 MCP circuit checks, 5 skill checks, 5 quotes, 21 outputs and 4 negatives. The tests killed 24 of 24 mutants (u3 3 of 3, u4 9 of 9, u5 12 of 12). |
 
 S3 mutants (12 rows; a serial `make -B check` for each mutant, then a
 restore check and a serial gate): 11 KILLED, 1 EQUIVALENT.
@@ -863,15 +875,15 @@ restore check and a serial gate): 8 KILLED.
   (sec 3), `QC` (sec 4), the frame law (sec 7), the consensus colimit
   (sec 10), shards (sec 11), `FinMap` and `root` (sec 12). The checker of
   section 5 is the mechanization of the frame law for each program.
-- K3 SHA-256 (S10) and BLS12-381 (S10b) in C99 that TinyCC builds.
-  BLS12-381 is own C99 in `node/bls12381.c` and `node/bls12381.h`
+- K3 DONE (S10, S10b). SHA-256 (S10) and BLS12-381 (S10b) in C99 that TinyCC
+  builds. BLS12-381 is own C99 in `node/bls12381.c` and `node/bls12381.h`
   (32-bit limbs for Fp, Fp2/Fp6/Fp12 tower, G1 and G2, optimal ate
   pairing, RFC 9380 SSWU hash-to-curve on `node/sha256.c`, min-pk PoP
   Verify; no external library; Q-S10b-1 (a), Q-S10b-2 (a)).
-- K4 The Wasm engine of `quotientd` (S10): an own C99 interpreter in
-  `node/` for the MVP subset that `langc` emits (permit-lang Q-S0-1
+- K4 DONE (S10). The Wasm engine of `quotientd` (S10): an own C99 interpreter
+  in `node/` for the MVP subset that `langc` emits (permit-lang Q-S0-1
   precedent, Q-S10-5 (a)).
-- K5 SPEC.md is the kit text. It changes at each slice and is final at S19.
+- K5 DONE. S19 replaces the kit text in `SPEC.md` with the specification.
 - K6 DONE (S2). The REFUSE_SIG table is the section 4 names (Q-S1-3
   (a)). The orbit-lang sample splice is gone from `src/front/front.c`
   (Q-S2-1 (a)). `domain/domain.lang` keeps the permit-lang 18deea2 kit
@@ -883,20 +895,30 @@ restore check and a serial gate): 8 KILLED.
   `deltaExt` and `deltaAdd`. `conv_loop` tries `conv_system_same` (the
   same faces in the same order, and each pair of branches equal) first.
   A repin of the kernel must keep it.
-- K8 In-circuit verifier for `compose` (S17, Q-S17-3 (a)): `langc`
+- K8 OPEN. In-circuit verifier for `compose` (S17, Q-S17-3 (a)): `langc`
   `circuit --compose DEF` writes an aggregation record (first word `4`)
   with two `Valid` instances, public roots `r` and `r3`, one equality
   on `r2` and the assumption `rootInj`. S17 does not emit an in-circuit
   proof verifier; recursive proof verification stays open.
-- K9 Policy lemmas (S18, Q-S18-4 (a)): three items stay open. (1) The
-  general completeness lemma `polClauseVerify c (polClauseProof c a) =
-  polRoot a` for a member `c`; S18 has closed `refl` rows only. (2) A
-  `polSat` corollary for a revealed clause. (3) The retraction
-  `polReadback (polNorm p) = p`.
-- K10 Arena limit (S18): the check of a policy with 3 factors and 8
-  clauses, `(a or b) and (c or d) and (e or f)`, goes above the 1 GiB
-  arena in `polNorm`. `examples/policy-addr.lang` uses 2 factors and 4
-  clauses.
+- K9 PARTIAL. Policy lemmas (Q-S18-4 (a), Q-S19-7 (a)).
+  (1) OPEN. General completeness for a member `c` requires
+  `polClauseVerify c (polClauseProof c a) = polRoot a`. S18 gives
+  closed `refl` rows only.
+  (2) DONE. For an expression `e`, if a clause verifies against
+  `polAddr (peToPol e)` and satisfies `clauseSat`, the law
+  `polClauseSat` gives `polSat Owner sat (peToPol e) = btrue` under O3.
+  The lemma `peClauseSat` uses membership in `peNorm e` without O3.
+  (3) OPEN. The retraction is `polReadback (polNorm p) = p`.
+- K10 DONE. In S19 the check of the policy with 3 factors and 8
+  clauses, `(a or b) and (c or d) and (e or f)`, fits in the 1 GiB
+  arena (about 150 MiB RSS on an isolated single-policy `SpendPolicy`
+  check without `PolicyExpr`, and 336.9 MiB RSS on the combined
+  repository example `examples/policy-norm.lang` under `--kit check`;
+  336.8 MiB for `eval eq3Factor`). The change is in the policy prelude
+  (Q-S19-6 (a)).
+- Foata decider soundness OPEN (Q-S7-4 (a)). `foataEq` decides trace
+  equality operationally; its cubical soundness proof into `Path Trace`
+  stays open.
 
 ## 14. Questions for the USER
 
@@ -2091,3 +2113,32 @@ recommendation (a).
   mcp`, `langc fmt` and `langc circuit` do not change.
 - Q-S18-6: RULED (a), USER, 2026-12-10 (S18 s3): 8 path constructors
   and `polSquash` (14 constructors); the other 8 lattice laws are defs.
+- Q-S19-1: RULED (a). Use `050b1d4` with the post-close fix as the
+  base. Run the full gate again and check the new triggers and host test.
+- Q-S19-2: RULED (b). Allow up to two sessions for K9 (2). Keep
+  K9 (1) and (3) open.
+- Q-S19-3: RULED (c). Reduce arena use for the 8-clause policy in a
+  separate unit with its own mutants.
+- Q-S19-4: RULED (a). Complete the specification, probe, validation,
+  status, skill and MCP guides. Add the MCP circuit tool with C tests
+  and mutants. Run a final gate.
+- Q-S19-5: RULED (b). Index the Markdown files at the base with
+  `ark.py` for the review.
+- Q-S19-6: RULED (a). Use lazy path eta for the payloads of `nfrMk`,
+  `nfrMeet` and `nfrJoin`. Keep `src/front/eval.c` unchanged.
+- Q-S19-7: RULED (a), as amended. Use `PolicyExpr` and the domain
+  `polSat`. Load the law-only prelude on `polClauseSat`. Keep
+  `peClauseSat` and its helpers free of O3.
+- Q-S19-8: RULED (a). Add one MCP tool `circuit` with CLI options
+  and output. Require `path`. Use the server kit mode. Return -32602
+  for a wrong JSON kind and a tool error for a bad CLI value.
+- Q-S19-9: RULED (a). Update the skill text and references. Keep the
+  five graded examples. Check each new command and run the full gate.
+- Q-S19-10: RULED (a). Run all ten host probe sections, including
+  scaling at 100 and 1000, and record the guard rows. Keep
+  `probe/guard.py` unchanged.
+- Q-S19-11: RULED (a). Correct the O3 list and counts in the JSON
+  guides. Record the seed host errata in `SPEC.md` and keep the seed
+  host guides unchanged.
+- Q-S19-12: RULED (a). Run the full serial gate and the document
+  check at the end of u7. Compare the counts with u6 before u8.

@@ -1669,10 +1669,11 @@ echo "json usage/io: $jio passed"
 # test/mcp/NAME.out byte for byte, the stderr is empty and the exit is 0.
 # build/mcptool exits 1 on each of 3 bad inputs: a changed .out, a missing
 # .out and no rows (its FAIL lines go to $tmp, not to the log). The rows call
-# each of the 3 tools (check, fmt, report). A line of 1048577 bytes
+# each of the 4 tools (check, fmt, report, circuit), including kit-circuit
+# and kit-circuit-errors (S19 u5, Q-S19-8 (a)). A line of 1048577 bytes
 # (MCP_LINE_MAX_BYTES of src/mcp.h, plus 1) gets the -32700 reply with id
 # null, and the ping on the next line gets its reply. Each tool output equals
-# the CLI stdout byte for byte.
+# the CLI stdout byte for byte (build/mcptool --circuit checks circuit).
 status=0
 build/mcptool test/mcp/*.in || status=$?
 [ "$status" -eq 0 ] || { echo "FAIL mcp: build/mcptool exit $status"; fail=$((fail + 1)); }
@@ -1708,7 +1709,7 @@ else
 fi
 echo "mcp negatives: $neg of 3"
 tools=0
-for t in check fmt report; do
+for t in check fmt report circuit; do
   if rg -qF -- "\"method\":\"tools/call\",\"params\":{\"name\":\"$t\"" test/mcp/*.in; then
     tools=$((tools + 1))
   else
@@ -1716,7 +1717,7 @@ for t in check fmt report; do
     fail=$((fail + 1))
   fi
 done
-echo "mcp tools: $tools of 3"
+echo "mcp tools: $tools of 4"
 mpre='{"jsonrpc":"2.0","id":8,"method":"ping","params":{"pad":"'
 {
   printf '%s' "$mpre"
@@ -1737,6 +1738,7 @@ else
 fi
 echo "mcp long line: $mlong of 1"
 build/mcptool --stdio || fail=$((fail + 1))
+build/mcptool --circuit || fail=$((fail + 1))
 mkdir -p "$tmp/mcpcli"
 mcli=0
 for t in check fmt report; do

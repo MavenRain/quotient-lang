@@ -919,8 +919,8 @@ static int test_check_json_escaping(void) {
 }
 
 static int test_policy_helper_loading(void) {
-  /* No comment or type annotation supplies another prelude trigger. */
-  static const char source[] =
+  /* Each row uses only its own policy helper name as the prelude trigger. */
+  static const char prefix[] =
     "keyspace Bal : Size -> Key\n"
     "def Owner : Type 0 := Size\n"
     "def ownerEq : Owner -> Owner -> Flag := sizeEq\n"
@@ -928,21 +928,112 @@ static int test_policy_helper_loading(void) {
     "def ownerEqSound : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagYes -> Path Owner a b := sizeEqSound\n"
     "def ownerEqRefl : (a : Owner) -> Path Flag (ownerEq a a) flagYes := sizeEqRefl\n"
     "def ownerLeFlip : (a : Owner) -> (b : Owner) -> Path Flag (ownerEq a b) flagNo -> Path Flag (ownerLe b a) (flagIf (ownerLe a b) flagNo flagYes) := sizeLeFlip\n"
-    "def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans\n"
-    "def atom : Policy Owner := peToPol (peAtom sz0)\n";
-  Arena arena;
-  Diag diag;
-  DeclList decls = {0};
-  Machine machine;
-  arena_init(&arena, (size_t)1 << 30);
-  diag_init(&diag);
-  int ok = front_load(&arena, "policy-helper", source, sizeof source - 1u, &decls, &diag)
-    && check_program(&arena, &decls, &machine, &diag, CHECK_KIT);
-  if (!ok) {
-    fputs("FAIL policy helper loading: ", stderr);
-    diag_print(&diag, stderr);
+    "def ownerLeTrans : (a : Owner) -> (b : Owner) -> (c : Owner) -> Path Flag (ownerLe a b) flagYes -> Path Flag (ownerLe b c) flagYes -> Path Flag (ownerLe a c) flagYes := sizeLeTrans\n";
+  static const char addr_prefix[] =
+    "def Digest : Type 0 := Nat\n"
+    "def digestAdd : Nat -> Nat -> Nat := fun (x : Nat) (y : Nat) => option x (fun (s : Nat) => s) (natAdd x y)\n"
+    "def polLeaf : Owner -> Digest := fun (o : Owner) => fold 1 (fun (r : Nat) => digestAdd r 1) o\n"
+    "def nodeDigest : Digest -> Digest -> Digest := fun (a : Digest) (b : Digest) => digestAdd (digestAdd a (digestAdd a a)) (digestAdd b 1)\n"
+    "def emptyDigest : Digest := 0\n";
+  static const struct {
+    const char *label;
+    const char *def;
+    const char *want;
+    int need_addr;
+  } rows[] = {
+    {"peToPol+peAtom", "def atom : Policy Owner := peToPol (peAtom sz0)\n", NULL, 0},
+    {"peAtom", "def row : Size := first (pair sz0 (peAtom sz0))\n", NULL, 0},
+    {"peTop", "def row : Size := first (pair sz0 peTop)\n", NULL, 0},
+    {"peBot", "def row : Size := first (pair sz0 peBot)\n", NULL, 0},
+    {"peAnd", "def peAnd : Size := sz0\n", "REFUSE_NAME", 0},
+    {"peOr", "def peOr : Size := sz0\n", "REFUSE_NAME", 0},
+    {"peToPol", "def row : Size := first (pair sz0 peToPol)\n", NULL, 0},
+    {"peNormAgreeGen", "def row : Size := first (pair sz0 peNormAgreeGen)\n", NULL, 0},
+    {"peNormAgree", "def row : Size := first (pair sz0 peNormAgree)\n", NULL, 0},
+    {"pPathSym", "def row : Size := first (pair sz0 pPathSym)\n", NULL, 0},
+    {"pPathAp", "def row : Size := first (pair sz0 pPathAp)\n", NULL, 0},
+    {"pFlagToBitBit", "def row : Size := first (pair sz0 pFlagToBitBit)\n", NULL, 0},
+    {"pFlagToBitAnd", "def row : Size := first (pair sz0 pFlagToBitAnd)\n", NULL, 0},
+    {"pFlagToBitOr", "def row : Size := first (pair sz0 pFlagToBitOr)\n", NULL, 0},
+    {"pBitToFlagAnd", "def row : Size := first (pair sz0 pBitToFlagAnd)\n", NULL, 0},
+    {"clauseSatFlag", "def row : Size := first (pair sz0 clauseSatFlag)\n", NULL, 0},
+    {"nfrMk", "def row : Size := first (pair sz0 nfrMk)\n", NULL, 0},
+    {"nfrMeet", "def row : Size := first (pair sz0 nfrMeet)\n", NULL, 0},
+    {"nfrJoin", "def row : Size := first (pair sz0 nfrJoin)\n", NULL, 0},
+    {"polNormNFr", "def row : List (List Owner) := witness (polNormNFr (polAtom Owner sz0))\n", NULL, 0},
+    {"polNormSection", "def row : List (List Owner) := polNormSection nil refl @ i1\n", NULL, 0},
+    {"polEqSound", "def row : List (List Owner) := polEqSound (polTop Owner) (polTop Owner) refl @ i0\n", NULL, 0},
+    {"pBitToFlag", "def row : Size := first (pair sz0 pBitToFlag)\n", NULL, 0},
+    {"pFlagToBit", "def row : Size := first (pair sz0 pFlagToBit)\n", NULL, 0},
+    {"clauseSat", "def row : Size := first (pair sz0 clauseSat)\n", NULL, 0},
+    {"polSatExpr", "def row : Size := first (pair sz0 polSatExpr)\n", NULL, 0},
+    {"pFlagOrElim", "def row : Size := first (pair sz0 pFlagOrElim)\n", NULL, 0},
+    {"peSatMono", "def row : Size := first (pair sz0 peSatMono)\n", NULL, 0},
+    {"peHasSubSat", "def row : Size := first (pair sz0 peHasSubSat)\n", NULL, 0},
+    {"peClauseSat", "def row : Size := first (pair sz0 peClauseSat)\n", NULL, 0},
+    {"polClauseSat", "def r0 : Path Size sz0 sz0 := refl\ndef row : Path Size sz0 sz0 := first (pair r0 polClauseSat)\n", NULL, 1},
+    {"polClauseSat-law", "def row : Size := first (pair sz0 polClauseSat)\n", "REFUSE_LAW", 1},
+  };
+  int ok = 1;
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+    char source[2048];
+    int len = snprintf(source, sizeof source, "%s%s%s", prefix, rows[i].need_addr ? addr_prefix : "", rows[i].def);
+    if (len <= 0 || (size_t)len >= sizeof source) {
+      fprintf(stderr, "FAIL policy helper loading (%s): source buffer too small\n", rows[i].label);
+      return 0;
+    }
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    Machine machine;
+    arena_init(&arena, (size_t)1 << 30);
+    diag_init(&diag);
+    int loaded = front_load(&arena, "policy-helper", source, (size_t)len, &decls, &diag)
+      && check_program(&arena, &decls, &machine, &diag, CHECK_KIT);
+    int row_ok = rows[i].want == NULL
+      ? loaded
+      : !loaded && diag.code != NULL && strcmp(diag.code, rows[i].want) == 0;
+    if (!row_ok) {
+      if (rows[i].want == NULL) {
+        fprintf(stderr, "FAIL policy helper loading (%s): ", rows[i].label);
+        diag_print(&diag, stderr);
+      } else {
+        fprintf(stderr, "FAIL policy helper loading (%s): wanted %s, got %s\n",
+                rows[i].label, rows[i].want, loaded ? "ok" : diag.code == NULL ? "no diagnostic" : diag.code);
+      }
+    }
+    ok &= row_ok;
+    arena_release(&arena);
   }
-  arena_release(&arena);
+  return ok;
+}
+
+static int test_front_load_oom_diag(void) {
+  static const char source[] =
+    "keyspace K0 : Size -> Key\n"
+    "keyspace K1 : Size -> Key\n"
+    "keyspace K2 : Size -> Key\n"
+    "keyspace K3 : Size -> Key\n"
+    "keyspace K4 : Size -> Key\n"
+    "keyspace K5 : Size -> Key\n"
+    "keyspace K6 : Size -> Key\n"
+    "keyspace K7 : Size -> Key\n";
+  static const size_t limits[] = {1024u, 65536u, 524288u};
+  int ok = 1;
+  for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+    Arena arena;
+    Diag diag;
+    DeclList decls = {0};
+    arena_init(&arena, limits[i]);
+    diag_init(&diag);
+    int loaded = front_load(&arena, "oom-test", source, sizeof source - 1u, &decls, &diag);
+    if (loaded || !diag.set || diag.code == NULL || strcmp(diag.code, "OOM") != 0) {
+      fprintf(stderr, "FAIL front_load OOM (%zu): loaded=%d set=%d code=%s\n",
+              limits[i], loaded, diag.set, diag.code == NULL ? "(null)" : diag.code);
+      ok = 0;
+    }
+    arena_release(&arena);
+  }
   return ok;
 }
 
@@ -954,6 +1045,7 @@ int main(int argc, char **argv) {
   }
   int ok = 1;
   ok &= test_policy_helper_loading();
+  ok &= test_front_load_oom_diag();
   /* Diagnostics can print binders while constructor slots are still unnamed. */
   ok &= domain("state State := makeState (value : fun (x : Nat) => x)", "TYPE_MISMATCH");
   /* Time words are forbidden in local scopes as well as declarations. */

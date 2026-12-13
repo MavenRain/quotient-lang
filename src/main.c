@@ -126,8 +126,9 @@ static int parse_circuit_entries(const char *s, uint32_t *out) {
   return 1;
 }
 
-static int parse_circuit_options(int argc, char **argv, Options *opt, Diag *diag) {
+static int parse_circuit_options(int argc, const char *const *argv, Options *opt, Diag *diag) {
   int entries_set = 0;
+  int opts_done = 0;
   opt->prog_path = NULL;
   opt->circuit.field = CIRCUIT_FIELD_BN254;
   opt->circuit.entries = CIRCUIT_ENTRY_BOUND_DEFAULT;
@@ -135,34 +136,36 @@ static int parse_circuit_options(int argc, char **argv, Options *opt, Diag *diag
   opt->circuit.witness_path = NULL;
   opt->circuit.compose_def = NULL;
   for (int i = 2; i < argc; i++) {
-    if (strcmp(argv[i], "--field") == 0) {
+    if (!opts_done && strcmp(argv[i], "--") == 0) {
+      opts_done = 1;
+    } else if (!opts_done && strcmp(argv[i], "--field") == 0) {
       if (i + 1 >= argc) return diag_fail(diag, "USAGE", NULL, "--field needs bn254 or babybear");
       i++;
       if (strcmp(argv[i], "bn254") == 0) opt->circuit.field = CIRCUIT_FIELD_BN254;
       else if (strcmp(argv[i], "babybear") == 0) opt->circuit.field = CIRCUIT_FIELD_BABYBEAR;
       else return diag_fail(diag, "USAGE", NULL, "unknown circuit field '%s'", argv[i]);
-    } else if (strcmp(argv[i], "--entries") == 0) {
+    } else if (!opts_done && strcmp(argv[i], "--entries") == 0) {
       if (i + 1 >= argc) return diag_fail(diag, "USAGE", NULL, "--entries needs a number in 1..64");
       i++;
       if (!parse_circuit_entries(argv[i], &opt->circuit.entries))
         return diag_fail(diag, "USAGE", NULL, "--entries must be in 1..64");
       entries_set = 1;
-    } else if (strcmp(argv[i], "--step") == 0) {
+    } else if (!opts_done && strcmp(argv[i], "--step") == 0) {
       if (i + 1 >= argc || argv[i + 1][0] == '\0')
         return diag_fail(diag, "USAGE", NULL, "--step needs a family name");
       i++;
       opt->circuit.step_family = argv[i];
-    } else if (strcmp(argv[i], "--witness") == 0) {
+    } else if (!opts_done && strcmp(argv[i], "--witness") == 0) {
       if (i + 1 >= argc || argv[i + 1][0] == '\0')
         return diag_fail(diag, "USAGE", NULL, "--witness needs a file");
       i++;
       opt->circuit.witness_path = argv[i];
-    } else if (strcmp(argv[i], "--compose") == 0) {
+    } else if (!opts_done && strcmp(argv[i], "--compose") == 0) {
       if (i + 1 >= argc || argv[i + 1][0] == '\0')
         return diag_fail(diag, "USAGE", NULL, "--compose needs a definition name");
       i++;
       opt->circuit.compose_def = argv[i];
-    } else if (argv[i][0] == '-') {
+    } else if (!opts_done && argv[i][0] == '-') {
       return diag_fail(diag, "USAGE", NULL, "unknown circuit argument '%s'", argv[i]);
     } else if (opt->prog_path == NULL) {
       opt->prog_path = argv[i];
@@ -226,7 +229,7 @@ static int parse_options(int argc, char **argv, Options *opt, Diag *diag) {
     case CMD_BUILD:
       return parse_build_options(argc, argv, opt, diag);
     case CMD_CIRCUIT:
-      return parse_circuit_options(argc, argv, opt, diag);
+      return parse_circuit_options(argc, (const char *const *)argv, opt, diag);
     case CMD_MCP: /* returned before the switch */
       break;
   }
@@ -716,7 +719,11 @@ static int run(const Options *opt, Arena *arena, Diag *diag) {
   if (!read_source(arena, opt->prog_path, &text, &len, diag)) return 2;
   if (opt->command == CMD_CHECK && opt->json) return check_json(opt, arena, text, len, diag, opt_out(opt));
   DeclList decls;
-  if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) return 1;
+  if (!front_load(arena, opt->prog_path, text, len, &decls, diag)) {
+    if (!diag->set)
+      (void)diag_fail(diag, "OOM", NULL, "cannot load the program and its kernel declarations within the front end limits");
+    return diag->set && diag->code != NULL && strcmp(diag->code, "OOM") == 0 ? 2 : 1;
+  }
   Machine machine;
   if (!check_program(arena, &decls, &machine, diag, opt->mode)) return 1;
   switch (opt->command) {
@@ -763,10 +770,43 @@ static int finish_status(const Options *opt, Diag *diag, int status) {
 /* The check mode of `langc [--kit] mcp`: main sets it before mcp_serve. */
 static CheckMode mcp_mode = CHECK_GUEST;
 
-/* TOOL on OPT, ARENA and DIAG, as the CLI runs the verb (S14 u2, Q-S14-3
-   (a)): check is `check --json PATH`, fmt is `fmt PATH` and report is
-   `report PATH`. */
-static int mcp_run(McpTool tool, Options *opt, Arena *arena, Diag *diag) {
+/* Builds the CLI argv of `circuit` from ARGS and validates it with
+   parse_circuit_options (S19 u5, Q-S19-8 (a)). Passing "--" before
+   args->path keeps dash-prefixed filenames from parsing as flags. */
+static int mcp_circuit_options(const McpArgs *args, Options *opt, Diag *diag) {
+  const char *argv[14];
+  int argc = 0;
+  argv[argc++] = "langc";
+  argv[argc++] = "circuit";
+  if (args->field != NULL) {
+    argv[argc++] = "--field";
+    argv[argc++] = args->field;
+  }
+  if (args->entries != NULL) {
+    argv[argc++] = "--entries";
+    argv[argc++] = args->entries;
+  }
+  if (args->step != NULL) {
+    argv[argc++] = "--step";
+    argv[argc++] = args->step;
+  }
+  if (args->witness != NULL) {
+    argv[argc++] = "--witness";
+    argv[argc++] = args->witness;
+  }
+  if (args->compose != NULL) {
+    argv[argc++] = "--compose";
+    argv[argc++] = args->compose;
+  }
+  argv[argc++] = "--";
+  argv[argc++] = args->path;
+  return parse_circuit_options(argc, argv, opt, diag);
+}
+
+/* TOOL on ARGS, OPT, ARENA and DIAG, as the CLI runs the verb (S14 u2,
+   Q-S14-3 (a); S19 u5, Q-S19-8 (a)): check is `check --json PATH`, fmt is
+   `fmt PATH`, report is `report PATH` and circuit is `circuit PATH ...`. */
+static int mcp_run(McpTool tool, const McpArgs *args, Options *opt, Arena *arena, Diag *diag) {
   switch (tool) {
     case MCP_TOOL_CHECK:
       opt->command = CMD_CHECK;
@@ -777,6 +817,10 @@ static int mcp_run(McpTool tool, Options *opt, Arena *arena, Diag *diag) {
       return run_fmt(opt, arena, diag);
     case MCP_TOOL_REPORT:
       opt->command = CMD_REPORT;
+      return run(opt, arena, diag);
+    case MCP_TOOL_CIRCUIT:
+      opt->command = CMD_CIRCUIT;
+      if (!mcp_circuit_options(args, opt, diag)) return 2;
       return run(opt, arena, diag);
   }
   return diag_fail(diag, "INTERNAL", NULL, "no handler for the MCP tool") + 1;
@@ -796,7 +840,7 @@ static int mcp_tool(McpTool tool, const McpArgs *args, FILE *out, FILE *err) {
   opt.prog_path = args->path;
   diag_init(&diag);
   arena_init(&arena, ARENA_LIMIT_BYTES);
-  int status = mcp_run(tool, &opt, &arena, &diag);
+  int status = mcp_run(tool, args, &opt, &arena, &diag);
   arena_release(&arena);
   return finish_status(&opt, &diag, status);
 }
